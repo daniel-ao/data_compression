@@ -1,0 +1,55 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\geometry{margin=1in}
+
+\title{Bitpacking: Software Engineering Project 2025}
+\author{Daniel AO}
+\date{October 29, 2025}
+
+\begin{document}
+\maketitle
+
+\section*{Overview}
+Bit-packing compression of integer arrays with $O(1)$ random access.
+
+\section{Task log}
+\subsection*{Task 1 -- Project bootstrap}
+\textbf{Date:} October 29, 2025\\
+\textbf{Summary:}
+\begin{itemize}
+  \item Initialized Maven Java 17 project named \texttt{bitpacking} with JUnit~5.
+  \item Created package structure: \texttt{api}, \texttt{core}, \texttt{factory}, \texttt{util}, \texttt{cli}, and tests.
+  \item Added interface \texttt{com.daniel.bitpacking.api.BitPacking}.
+  \item Added utility \texttt{com.daniel.bitpacking.util.BitOps} with \texttt{ceilLog2}, \texttt{ceilDiv}, and \texttt{mask}.
+  \item Added stubs: \texttt{BitPackingCrossing}, \texttt{BitPackingNonCrossing}, \texttt{BitPackingCrossingOverflow}, \texttt{BitPackingNonCrossingOverflow}.
+  \item Added factory \texttt{BitPackingFactory} with enums \texttt{PackingMode} and \texttt{OverflowMode} and a TODO \texttt{create} method.
+  \item Added CLI \texttt{Main} printing help; added repo meta files (.editorconfig, .gitignore, LICENSE, README).
+  \item Verified build: \texttt{mvn -q -DskipTests package}.
+\end{itemize}
+
+\section{Design and plan}
+\subsection*{Modes}
+\begin{itemize}
+  \item \textbf{Crossing (tight packing):} values may span two 32-bit words.
+  \item \textbf{Non-crossing (block-aligned):} each value stays within one 32-bit word; $\lfloor 32/k \rfloor$ per word.
+  \item \textbf{Overflow area (future):} flag + main area for small values; large values stored separately with index reference.
+\end{itemize}
+\subsection*{APIs}
+\begin{itemize}
+  \item \texttt{compress(int[] in)}, \texttt{decompress(int[] out)}, \texttt{get(int i)}, \texttt{length()}, \texttt{bitWidth()}.
+\end{itemize}
+
+\section{Benchmarks}
+To be added after implementations: warm-ups, throughput, and break-even bandwidth.
+
+\section{Notes}
+This report will be appended after each task with changes and findings.
+
+\end{document}
