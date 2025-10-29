@@ -243,6 +243,45 @@ public static BitPacking create(PackingMode pm, OverflowMode om) {
   \item Verified \texttt{calcSForCutoff} on exact forms ($0,1,3,7,15$) and non-exact inputs ($6,20$).
   \item Verified payload/flag round-trip for both flag values and large payloads (logical right shift).
 \end{itemize}
+\subsection*{Task 7 -- Crossing + Overflow implementation}
+	extbf{Date:} October 29, 2025\\
+	extbf{What we implemented:}
+\begin{itemize}
+  \item \texttt{BitPackingCrossingOverflow}: full compressor with an overflow area. Main slots store a flag in the LSB and a payload (small value or overflow index) in higher bits.
+  \item Heuristic search for small-value width $s$: iterate $s\in[0,\,s_{\max}]$ and minimize total bits $\text{total}(s)=n\cdot k(s)+32\cdot\text{overflowCount}(s)$, where $k(s)=1+\max(s, o(s))$ and $o(s)=\lceil\log_2(\max(1,\text{overflowCount}))\rceil$.
+  \item Crossing writer/reader for slots of width $k$ using the same split logic as the base crossing packer.
+\end{itemize}
+
+	extbf{How it works:}
+\begin{itemize}
+  \item For chosen $s$, define cutoff $T=2^s-1$. When compressing value $v$:
+    \begin{itemize}
+      \item If $v\le T$: $(\text{flag},\text{payload})=(0,\ v)$.
+      \item Else: append $v$ to overflow array at index $j$ and emit $(1,\ j)$.
+    \end{itemize}
+  \item Encode slot as \verb|(payload << 1) | flag| and pack $k$ bits at position $i$ with crossing layout (clear-before-write to support recompression).
+  \item \texttt{get(i)} decodes the slot via crossing read: extract flag/payload. If flag $=0$ return payload; if flag $=1$ return \verb|overflow[payload]|.
+  \item To avoid a degenerate choice when $\text{maxVal}$ is a power of two (which would eliminate overflow but still spend one flag bit per slot), we bound the search to $s\le\lceil\log_2(\text{maxVal})\rceil$; this matches the intended layout trade-off.
+\end{itemize}
+
+	extbf{Example (expected slot sequence):}
+For input $[1,2,3,1024,4,5,2048]$, the search picks $s=3$ ($T=7$), and the main slots are:
+\[ (0\!\text{-}\!1),\ (0\!\text{-}\!2),\ (0\!\text{-}\!3),\ (1\!\text{-}\!0),\ (0\!\text{-}\!4),\ (0\!\text{-}\!5),\ (1\!\text{-}\!1) \]
+where \emph{flag-payload} pairs are shown; overflow holds $[1024, 2048]$.
+
+	extbf{Correctness and complexity:}
+\begin{itemize}
+  \item Compress is $O(n)$ and performs constant-time bit ops per value; search over $s$ costs $O(n\cdot s_{\max})$ with a tiny $s_{\max}\le 31$.
+  \item Random access is $O(1)$ via one or two word loads. Decompress loops over \verb|get(i)|.
+  \item Space equals $\left\lceil\dfrac{n\cdot k}{32}\right\rceil$ words for main plus $\text{overflowCount}$ raw ints for overflow.
+\end{itemize}
+
+	extbf{Tests:}
+\begin{itemize}
+  \item Verified the example slot sequence and round-trip correctness.
+  \item Heavy-tail (Zipf-like) random arrays round-trip; size sanity: \verb|mainWords.length == ceil(n*k/32)|.
+\end{itemize}
+
 \subsection*{Task 1 -- Project bootstrap}
 \textbf{Date:} October 29, 2025\\
 	extbf{What we did:}
