@@ -221,6 +221,28 @@ public static BitPacking create(PackingMode pm, OverflowMode om) {
 \end{itemize}
 
 	extbf{Notes:} The overflow implementations are placeholders to keep the factory stable while we design the main/overflow area scheme. Once overflow is implemented, the factory contract will remain unchanged.
+
+% Task 6
+\subsection*{Task 6 -- Overflow design (flag + payload layout)}
+	extbf{Date:} October 29, 2025\\
+	extbf{What we defined:}
+\begin{itemize}
+  \item Slot layout with flag in LSB: \texttt{slot = (payload << 1) | flag}. Flag $0$ denotes a small value (payload=value), flag $1$ denotes an overflow index (payload=idx).
+  \item Slot width $k = 1 + \max(s, o)$ where $s$ is bits for small values ($T=2^s-1$) and $o=\lceil\log_2(\max(1,\text{overflowCount}))\rceil$ is bits for overflow index.
+  \item Helpers in \texttt{OverflowLayout}: \texttt{calcSForCutoff(cutoff)}, \texttt{payloadFromSlot(slot)}, \texttt{flagFromSlot(slot)}.
+\end{itemize}
+
+	extbf{How it works:}
+\begin{itemize}
+  \item \textbf{cutoff}\,$T$ defines the maximum inline (small) value. We compute $s$ via $s=\lceil\log_2(T+1)\rceil$, so $2^s-1\ge T$.
+  \item The overflow area holds large values; the main area stores either the small value or an index into the overflow array. The flag disambiguates the payload.
+\end{itemize}
+
+	extbf{Tests:}
+\begin{itemize}
+  \item Verified \texttt{calcSForCutoff} on exact forms ($0,1,3,7,15$) and non-exact inputs ($6,20$).
+  \item Verified payload/flag round-trip for both flag values and large payloads (logical right shift).
+\end{itemize}
 \subsection*{Task 1 -- Project bootstrap}
 \textbf{Date:} October 29, 2025\\
 	extbf{What we did:}
