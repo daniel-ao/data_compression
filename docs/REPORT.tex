@@ -22,17 +22,49 @@ Bit-packing compression of integer arrays with $O(1)$ random access.
 \section{Task log}
 \subsection*{Task 1 -- Project bootstrap}
 \textbf{Date:} October 29, 2025\\
-\textbf{Summary:}
+	extbf{What we did:}
 \begin{itemize}
-  \item Initialized Maven Java 17 project named \texttt{bitpacking} with JUnit~5.
-  \item Created package structure: \texttt{api}, \texttt{core}, \texttt{factory}, \texttt{util}, \texttt{cli}, and tests.
-  \item Added interface \texttt{com.daniel.bitpacking.api.BitPacking}.
-  \item Added utility \texttt{com.daniel.bitpacking.util.BitOps} with \texttt{ceilLog2}, \texttt{ceilDiv}, and \texttt{mask}.
+  \item Initialized a Maven project (Java~17) named \texttt{bitpacking} with JUnit~5 for testing.
+  \item Created package structure: \texttt{api}, \texttt{core}, \texttt{factory}, \texttt{util}, \texttt{cli}, and \texttt{src/test}.
+  \item Added interface \texttt{com.daniel.bitpacking.api.BitPacking} specifying the compression contract.
+  \item Added utility \texttt{com.daniel.bitpacking.util.BitOps} (to be implemented in Task~2).
   \item Added stubs: \texttt{BitPackingCrossing}, \texttt{BitPackingNonCrossing}, \texttt{BitPackingCrossingOverflow}, \texttt{BitPackingNonCrossingOverflow}.
-  \item Added factory \texttt{BitPackingFactory} with enums \texttt{PackingMode} and \texttt{OverflowMode} and a TODO \texttt{create} method.
-  \item Added CLI \texttt{Main} printing help; added repo meta files (.editorconfig, .gitignore, LICENSE, README).
-  \item Verified build: \texttt{mvn -q -DskipTests package}.
+  \item Added factory \texttt{BitPackingFactory} with enums \texttt{PackingMode} and \texttt{OverflowMode} and a placeholder \texttt{create} method.
+  \item Added CLI \texttt{Main} printing help; added repo meta files (\texttt{.editorconfig}, \texttt{.gitignore}, \texttt{LICENSE}, \texttt{README}).
+  \item Verified build with: \verb|mvn -q -DskipTests package|.
 \end{itemize}
+
+	extbf{How we did it (key configuration):}
+\begin{itemize}
+  \item \textbf{Maven:} \texttt{maven-compiler-plugin} (\texttt{release=17}); \texttt{maven-surefire-plugin} configured with \texttt{useModulePath=false} for JUnit~5; dependency \texttt{org.junit.jupiter:junit-jupiter}.
+  \item \textbf{Interface:} \texttt{BitPacking} declares \texttt{compress}, \texttt{decompress}, \texttt{get}, \texttt{length}, \texttt{bitWidth} to enable O(1) random access without full decompression.
+  \item \textbf{Structure:} separate \texttt{core} implementations from \texttt{api}, \texttt{factory}, and \texttt{util} to keep responsibilities clear and testing simpler.
+\end{itemize}
+
+\subsection*{Task 2 -- Bit math utilities and tests}
+	extbf{Date:} October 29, 2025\\
+	extbf{What we implemented:}
+\begin{itemize}
+  \item \texttt{ceilLog2(x)}: smallest integer $k$ such that $2^k\ge x$, with domain $x\ge 1$. In particular, $\texttt{ceilLog2}(1)=0$.
+  \item \texttt{ceilDiv(a,b)}: $\left\lceil\dfrac{a}{b}\right\rceil$ for $b>0$.
+  \item \texttt{mask(k)}: returns a bitmask of the lowest $k$ bits set. For $k=0$ returns $0$; for $1\le k\le 31$, returns $(1\ll k)-1$; for $k=32$, returns \texttt{0xFFFFFFFF}.
+\end{itemize}
+
+	extbf{How we implemented it:}
+\begin{itemize}
+  \item \textbf{\texttt{ceilLog2(x)}:} uses the identity $\lceil\log_2 x\rceil = 32 - \texttt{numberOfLeadingZeros}(x-1)$ for 32-bit ints, with a fast path for $x=1$. Rejects $x<1$ with \texttt{IllegalArgumentException}.
+  \item \textbf{\texttt{ceilDiv(a,b)}:} computes $(a+b-1)/b$ for $b>0$ (integer arithmetic). Rejects $b\le 0$.
+  \item \textbf{\texttt{mask(k)}:} validates $0\le k\le 32$. Special-cases $k=32$ to avoid undefined \verb|1<<32|; returns \texttt{0xFFFFFFFF} (all bits set). For $k=0$, returns $0$; otherwise returns $(1\ll k)-1$.
+\end{itemize}
+
+	extbf{Tests (\texttt{BitOpsTest}):}
+\begin{itemize}
+  \item \emph{\texttt{ceilLog2}}: $1\to 0$, $2\to 1$, $3\to 2$, $1024\to 10$, $1025\to 11$; invalid $x=0$ throws; $\texttt{Integer.MAX\_VALUE}\to 31$.
+  \item \emph{\texttt{ceilDiv}}: $0/32=0$, $33/32=2$, $64/32=2$, $63/32=2$, $32/32=1$, $1/32=1$; invalid $b\le 0$ throws.
+  \item \emph{\texttt{mask}}: $k=0\to 0$, $k=1\to 1$, $k=31\to \texttt{0x7FFFFFFF}$, $k=32\to \texttt{0xFFFFFFFF}$; invalid $k\in\{-1,33\}$ throws.
+\end{itemize}
+
+	extbf{Verification:} Executed \verb|mvn -q test| (all tests passed).
 
 \section{Design and plan}
 \subsection*{Modes}
