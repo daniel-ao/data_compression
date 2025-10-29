@@ -344,6 +344,91 @@ where \emph{flag-payload} pairs are shown; overflow holds $[1024, 2048]$.
 \section{Benchmarks}
 To be added after implementations: warm-ups, throughput, and break-even bandwidth.
 
+\section{Validation and CLI usage}
+This section shows how to run tests with detailed outputs and how to exercise the implementation from the command line with custom inputs, including viewing internal slot layout for the Crossing+Overflow variant.
+
+\subsection*{Running tests with Maven}
+\begin{itemize}
+  \item Run all tests (default summary):
+\begin{verbatim}
+mvn test
+\end{verbatim}
+  \item Show full stack traces and print test output to console (useful on failures):
+\begin{verbatim}
+mvn -DtrimStackTrace=false -DredirectTestOutputToFile=false test
+\end{verbatim}
+  \item Run a specific test class or a single test method:
+\begin{verbatim}
+mvn -Dtest=CrossingOverflowPackerTest test
+mvn -Dtest=CrossingOverflowPackerTest#exampleSlotsAndRoundTrip \
+    -DtrimStackTrace=false -DredirectTestOutputToFile=false test
+\end{verbatim}
+  \item Where to find reports: plain text and XML reports are written under
+        	exttt{target/surefire-reports/} (one file per test).
+  \item HTML site reports may require extra local plugins; the TXT/XML artifacts are canonical and sufficient.
+\end{itemize}
+
+\paragraph{Expected vs actual.} Maven prints diffs like ``expected: \textless...\textgreater{} but was: \textless...\textgreater{}'' automatically when an assertion fails. You can force a quick check by running a specific method or by adding a temporary failing assertion in a local test, then removing it afterwards.
+
+\subsection*{CLI for custom arrays}
+We provide a small CLI so an instructor can pass custom arrays and inspect results without writing code.
+
+\paragraph{Build and run.}
+\begin{verbatim}
+mvn -q -DskipTests package
+java -jar target/bitpacking-*.jar --help
+\end{verbatim}
+
+\paragraph{Options.}
+\begin{itemize}
+  \item \verb|--mode <crossing|non-crossing>| (default: \verb|crossing|)
+  \item \verb|--overflow <none|with-overflow>| (default: \verb|with-overflow|)
+  \item \verb|--input a,b,c,...| comma-separated unsigned integers (required)
+  \item \verb|--expected a,b,c,...| optional: compare \verb|get(i)| to this list
+  \item \verb|--dump| print internals for Crossing+Overflow (slots, mainWords, overflow)
+\end{itemize}
+
+\paragraph{Examples.}
+\begin{verbatim}
+# Crossing + Overflow with internals
+java -jar target/bitpacking-*.jar \
+  --mode crossing --overflow with-overflow \
+  --input 1,2,3,1024,4,5,2048 --dump
+
+# Non-crossing without overflow
+java -jar target/bitpacking-*.jar \
+  --mode non-crossing --overflow none \
+  --input 10,20,30,40
+
+# Compare against expected values (prints mismatches if any)
+java -jar target/bitpacking-*.jar \
+  --mode crossing --overflow with-overflow \
+  --input 1,2,3,1024,4,5,2048 \
+  --expected 1,2,3,1024,4,5,2048
+\end{verbatim}
+
+\paragraph{Sample CLI output (Crossing+Overflow).} For input $[1,2,3,1024,4,5,2048]$:
+\begin{verbatim}
+Mode: CROSSING, Overflow: WITH_OVERFLOW
+Input (n=7): [1, 2, 3, 1024, 4, 5, 2048]
+bitWidth k=4
+Round-trip equals input: true
+get[0..min(9,n-1)]: [1, 2, 3, 1024, 4, 5, 2048]
+-- Crossing+Overflow internals --
+n=7, s=3, o=1, k=4
+mainWords (1):
+  W[0] = 0x03A81642 (61347394)
+overflow (2): [1024, 2048]
+slots (flag-payload):
+  i=0: 0-1
+  i=1: 0-2
+  i=2: 0-3
+  i=3: 1-0
+  i=4: 0-4
+  i=5: 0-5
+  i=6: 1-1
+\end{verbatim}
+
 \section{Notes}
 This report will be appended after each task with changes and findings.
 
