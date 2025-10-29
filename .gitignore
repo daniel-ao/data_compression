@@ -45,3 +45,6 @@ Thumbs.db
 *.ilg
 *.ind
 *.idx
+
+# Keep compiled PDFs in docs committed
+!docs/*.pdf

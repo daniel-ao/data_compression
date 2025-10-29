@@ -20,6 +20,55 @@
 Bit-packing compression of integer arrays with $O(1)$ random access.
 
 \section{Task log}
+% Task 1
+\subsection*{Task 1 -- Project bootstrap}
+	extbf{Date:} October 29, 2025\\
+	extbf{What we did:}
+\begin{itemize}
+  \item Initialized a Maven project (Java~17) named \texttt{bitpacking} with JUnit~5 for testing.
+  \item Created package structure: \texttt{api}, \texttt{core}, \texttt{factory}, \texttt{util}, \texttt{cli}, and \texttt{src/test}.
+  \item Added interface \texttt{com.daniel.bitpacking.api.BitPacking} specifying the compression contract.
+  \item Added utility \texttt{com.daniel.bitpacking.util.BitOps} (to be implemented in Task~2).
+  \item Added stubs: \texttt{BitPackingCrossing}, \texttt{BitPackingNonCrossing}, \texttt{BitPackingCrossingOverflow}, \texttt{BitPackingNonCrossingOverflow}.
+  \item Added factory \texttt{BitPackingFactory} with enums \texttt{PackingMode} and \texttt{OverflowMode} and a placeholder \texttt{create} method.
+  \item Added CLI \texttt{Main} printing help; added repo meta files (\texttt{.editorconfig}, \texttt{.gitignore}, \texttt{LICENSE}, \texttt{README}).
+  \item Verified build with: \verb|mvn -q -DskipTests package|.
+\end{itemize}
+
+	extbf{How we did it (key configuration):}
+\begin{itemize}
+  \item \textbf{Maven:} \texttt{maven-compiler-plugin} (\texttt{release=17}); \texttt{maven-surefire-plugin} configured with \texttt{useModulePath=false} for JUnit~5; dependency \texttt{org.junit.jupiter:junit-jupiter}.
+  \item \textbf{Interface:} \texttt{BitPacking} declares \texttt{compress}, \texttt{decompress}, \texttt{get}, \texttt{length}, \texttt{bitWidth} to enable O(1) random access without full decompression.
+  \item \textbf{Structure:} separate \texttt{core} implementations from \texttt{api}, \texttt{factory}, and \texttt{util} to keep responsibilities clear and testing simpler.
+\end{itemize}
+
+% Task 2
+\subsection*{Task 2 -- Bit math utilities and tests}
+	extbf{Date:} October 29, 2025\\
+	extbf{What we implemented:}
+\begin{itemize}
+  \item \texttt{ceilLog2(x)}: smallest integer $k$ such that $2^k\ge x$, with domain $x\ge 1$. In particular, $\texttt{ceilLog2}(1)=0$.
+  \item \texttt{ceilDiv(a,b)}: $\left\lceil\dfrac{a}{b}\right\rceil$ for $b>0$.
+  \item \texttt{mask(k)}: returns a bitmask of the lowest $k$ bits set. For $k=0$ returns $0$; for $1\le k\le 31$, returns $(1\ll k)-1$; for $k=32$, returns \texttt{0xFFFFFFFF}.
+\end{itemize}
+
+	extbf{How we implemented it:}
+\begin{itemize}
+  \item \textbf{\texttt{ceilLog2(x)}:} uses the identity $\lceil\log_2 x\rceil = 32 - \texttt{numberOfLeadingZeros}(x-1)$ for 32-bit ints, with a fast path for $x=1$. Rejects $x<1$ with \texttt{IllegalArgumentException}.
+  \item \textbf{\texttt{ceilDiv(a,b)}:} computes $(a+b-1)/b$ for $b>0$ (integer arithmetic). Rejects $b\le 0$.
+  \item \textbf{\texttt{mask(k)}:} validates $0\le k\le 32$. Special-cases $k=32$ to avoid undefined \verb|1<<32|; returns \texttt{0xFFFFFFFF} (all bits set). For $k=0$, returns $0$; otherwise returns $(1\ll k)-1$.
+\end{itemize}
+
+	extbf{Tests (\texttt{BitOpsTest}):}
+\begin{itemize}
+  \item \emph{\texttt{ceilLog2}}: $1\to 0$, $2\to 1$, $3\to 2$, $1024\to 10$, $1025\to 11$; invalid $x=0$ throws; $\texttt{Integer.MAX\_VALUE}\to 31$.
+  \item \emph{\texttt{ceilDiv}}: $0/32=0$, $33/32=2$, $64/32=2$, $63/32=2$, $32/32=1$, $1/32=1$; invalid $b\le 0$ throws.
+  \item \emph{\texttt{mask}}: $k=0\to 0$, $k=1\to 1$, $k=31\to \texttt{0x7FFFFFFF}$, $k=32\to \texttt{0xFFFFFFFF}$; invalid $k\in\{-1,33\}$ throws.
+\end{itemize}
+
+	extbf{Verification:} Executed \verb|mvn -q test| (all tests passed).
+
+% Task 3
 \subsection*{Task 3 -- Crossing packer: storage layout \& write path}
 	extbf{Date:} October 29, 2025\\
 	extbf{What we implemented:}
@@ -51,6 +100,95 @@ Bit-packing compression of integer arrays with $O(1)$ random access.
 \end{itemize}
 
 	extbf{Verification:} Executed \verb|mvn -q test| (all tests passed).
+
+\paragraph{Bitstream layout and formulas.} We use LSB-first placement within each 32-bit word. For value index $i$ with bit-width $k$:
+\[
+	ext{off} = i\cdot k,\quad w = \left\lfloor\frac{\text{off}}{32}\right\rfloor = \text{off}~\texttt{>>>}~5,\quad \text{in} = \text{off}~\bmod~32 = \text{off}~\&~31.
+\]
+Value $v$ occupies bits $[\text{in},\,\text{in}+k-1]$ of word $w$; if $\text{in}+k>32$, the tail occupies bits $[0,\,\text{in}+k-33]$ of word $w+1$.
+
+\paragraph{Write (compress) pseudocode.}
+\begin{verbatim}
+v = input[i] & mask(k)
+off = i * k;  w = off >>> 5;  in = off & 31
+if (in + k <= 32):
+  words[w] &= ~(mask(k) << in)      // clear target region
+  words[w] |=  (v << in)
+else:
+  lowBits  = 32 - in
+  lowMask  = mask(lowBits)
+  low      = v & lowMask
+  highBits = k - lowBits
+  highMask = mask(highBits)
+  high     = (v >>> lowBits) & highMask
+  words[w]   = (words[w]   & ~(lowMask  << in)) | (low  << in)
+  words[w+1] = (words[w+1] & ~ highMask)        |  high
+\end{verbatim}
+
+\paragraph{Read (get) pseudocode.}
+\begin{verbatim}
+off = i * k;  w = off >>> 5;  in = off & 31
+if (in + k <= 32):
+  v = (words[w] >>> in)
+else:
+  lowBits = 32 - in
+  low  = (words[w]   >>> in) & mask(lowBits)
+  high =  words[w+1]         & mask(k - lowBits)
+  v = low | (high << lowBits)
+return v & mask(k)
+\end{verbatim}
+
+\paragraph{Worked example ($k=12$).} Consider $k=12$ and inputs $[v_0, v_1, v_2, v_3]$. Bit offsets are $0, 12, 24, 36$. Then:
+\begin{itemize}
+  \item $v_0$ fits entirely in word 0 at bits $[0,11]$.
+  \item $v_1$ starts at bit 12 in word 0: bits $[12,23]$.
+  \item $v_2$ starts at bit 24: low $8$ bits in word 0 $[24,31]$, high $4$ bits in word 1 $[0,3]$.
+  \item $v_3$ starts at bit 36 $\Rightarrow$ word 1, bit 4: bits $[4,15]$ in word 1.
+\end{itemize}
+
+\paragraph{Correctness sketch.} Clearing masks ensure no residual bits remain from prior writes. For non-crossing positions, the window $[\text{in},\,\text{in}+k-1]$ is cleared then overwritten. For crossing positions, the disjoint windows in words $w$ and $w+1$ are independently cleared and written. Retrieval reconstructs $v$ via the inverse split (concatenation) and masks to $k$ bits, ensuring $\forall i:\ \texttt{get}(i)=v_i$.
+
+\paragraph{Complexity and space.} Compress runs in $O(n)$ time with constant-time bit ops per value. Random access \texttt{get} is $O(1)$. Space is exactly $\left\lceil\dfrac{n\cdot k}{32}\right\rceil$ 32-bit words. Tight packing minimizes wasted bits compared to block-aligned packing.
+
+\paragraph{Edge cases.} $n=0$ yields $k=0$ and an empty words array. If all inputs are zero, $k=0$ (values implicit). Boundary case $\text{in}+k=32$ falls in the non-crossing branch. Negative inputs are rejected at this stage; ZigZag/bias will address signed values later.
+
+% Task 4
+\subsection*{Task 4 -- Non-crossing packer (block-aligned)}
+	extbf{Date:} October 29, 2025\\
+	extbf{What we implemented:}
+\begin{itemize}
+  \item Non-crossing packer \texttt{BitPackingNonCrossing} that keeps each value's $k$ bits within a single 32-bit word.
+  \item Per-word capacity $\texttt{perWord} = \left\lfloor \dfrac{32}{k} \right\rfloor$, words count $W=\left\lceil \dfrac{n}{\texttt{perWord}} \right\rceil$.
+  \item LSB-first placement; no splits across word boundaries by construction.
+\end{itemize}
+
+	extbf{How we implemented it:}
+\begin{itemize}
+  \item \textbf{Choosing $k$:} identical to crossing; $k=0$ for all zeros (trivial), otherwise $k=32-\texttt{nlz}(\text{maxVal})$.
+  \item \textbf{Writing:} For value index $i$, word $w=\lfloor i/\texttt{perWord}\rfloor$ and in-word offset $\text{in}=(i\bmod \texttt{perWord})\cdot k$. Clear target bits then OR $(v\ll \text{in})$.
+  \item \textbf{Reading:} Extract by shifting and masking from \texttt{words[w]}.
+  \item \textbf{Padding:} If the last word is partially filled, higher unused bits remain zero (confirmed in tests).
+  \item \textbf{Safety:} Clear-before-write to support recompress; reject negative inputs (to be addressed later with ZigZag/bias).
+\end{itemize}
+
+	extbf{Tests:}
+\begin{itemize}
+  \item Round-trips for various $k$ and sizes; explicit $k=12$ case where $\texttt{perWord}=2$ (no crossing expected).
+  \item Verified words length $W=\lceil n/\texttt{perWord} \rceil$ and that padding bits in the last word are zero.
+  \item Recompress case to ensure clearing semantics.
+\end{itemize}
+
+	extbf{Verification:} Executed \verb|mvn -q test| (all tests passed).
+
+\paragraph{Layout and mapping.} For non-crossing packing with bit-width $k$, we set $\texttt{perWord}=\left\lfloor\dfrac{32}{k}\right\rfloor$. Each index maps to
+\[ w = \left\lfloor\frac{i}{\texttt{perWord}}\right\rfloor,\quad \text{in} = (i\bmod \texttt{perWord})\cdot k. \]
+By construction, $\text{in}+k\le 32$, so each write fits in a single word.
+
+\paragraph{Write/read pseudocode.} Writing clears then sets $(v \ll \text{in})$ in \texttt{words[w]}; reading returns $(\texttt{words[w]} \ggg \text{in})\ \&\ \texttt{mask(k)}$.
+
+\paragraph{Example ($k=12$).} $\texttt{perWord}=2$. Values $v_0, v_1$ occupy bits $[0,11]$ and $[12,23]$ of word 0, while $v_2, v_3$ occupy the same ranges of word 1. If $n$ is odd (e.g., $n=5$), the last word contains one value at $[0,11]$ and the upper bits $[12,31]$ remain zero (padding).
+
+\paragraph{Correctness and trade-offs.} Non-overlap is guaranteed since successive in-word offsets progress by $k$ and reset after \texttt{perWord} values. Padding remains zero as words are zero-initialized and only used windows are written. Compared to crossing, this variant may waste up to $(32\bmod k)$ bits per word but simplifies reads to a single load+shift and can be friendlier to some CPUs.
 \subsection*{Task 1 -- Project bootstrap}
 \textbf{Date:} October 29, 2025\\
 	extbf{What we did:}
@@ -98,6 +236,7 @@ Bit-packing compression of integer arrays with $O(1)$ random access.
 	extbf{Verification:} Executed \verb|mvn -q test| (all tests passed).
 
 \section{Design and plan}
+\noindent\textit{Purpose.} This section summarizes stable design decisions and forward-looking plans that guide development beyond the chronological task log. It captures the intended modes, public APIs, and upcoming work (overflow scheme, factory wiring, benchmarks), so readers can understand the architecture at a glance.
 \subsection*{Modes}
 \begin{itemize}
   \item \textbf{Crossing (tight packing):} values may span two 32-bit words.
