@@ -20,6 +20,37 @@
 Bit-packing compression of integer arrays with $O(1)$ random access.
 
 \section{Task log}
+\subsection*{Task 3 -- Crossing packer: storage layout \& write path}
+	extbf{Date:} October 29, 2025\\
+	extbf{What we implemented:}
+\begin{itemize}
+  \item Crossing (tight) packer \texttt{BitPackingCrossing} that packs values LSB-first, allowing a value's $k$ bits to cross 32-bit word boundaries.
+  \item Layout: value $i$ occupies bit range $[i\cdot k,\ i\cdot k + k - 1]$ in a flat bitstream. Word index $w = \lfloor \text{off}/32 \rfloor$, in-word offset $\text{in} = \text{off} \bmod 32$, where $\text{off} = i\cdot k$.
+  \item State: original length $n$, bit width $k$, and packed \texttt{int[]} words with $W = \left\lceil\dfrac{n\cdot k}{32}\right\rceil$ words.
+\end{itemize}
+
+	extbf{How we implemented it:}
+\begin{itemize}
+  \item \textbf{Choosing $k$:} $k=0$ if all inputs are zero; otherwise $k=\lceil\log_2(\text{maxVal}+1)\rceil = 32 - \texttt{nlz}(\text{maxVal})$.
+  \item \textbf{Writing (compress):} For each value $v$:
+    \begin{itemize}
+      \item Mask to $k$ bits: $v \leftarrow v\ \&\ (2^k-1)$.
+      \item If $\text{in}+k\le 32$, clear the region in \texttt{words[w]} then OR $(v \ll \text{in})$.
+      \item Else split: $\text{lowBits}=32-\text{in}$, write low part to \texttt{words[w]} and high part to \texttt{words[w+1]} after clearing respective regions.
+    \end{itemize}
+  \item \textbf{Reading (get):} Rebuild from one or two words using the same split logic and mask to $k$ bits.
+  \item \textbf{Decompress:} Loop $i$ and assign \texttt{out[i] = get(i)}; validate \texttt{out.length == n}.
+  \item \textbf{Safety:} Always clear target bits before writing to support recompression over an existing buffer. Reject negative inputs (overflow/zigzag to be added in later task).
+\end{itemize}
+
+	extbf{Tests:}
+\begin{itemize}
+  \item Round-trips for small samples and random arrays; explicit $k=12$ case to force crossings.
+  \item Edge cases: $n=0$, all zeros (yields $k=0$ and no words), single element, and values at bit-width boundaries.
+  \item Recompress scenario to confirm previous bits are cleared before writing.
+\end{itemize}
+
+	extbf{Verification:} Executed \verb|mvn -q test| (all tests passed).
 \subsection*{Task 1 -- Project bootstrap}
 \textbf{Date:} October 29, 2025\\
 	extbf{What we did:}
