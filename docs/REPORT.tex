@@ -189,6 +189,38 @@ By construction, $\text{in}+k\le 32$, so each write fits in a single word.
 \paragraph{Example ($k=12$).} $\texttt{perWord}=2$. Values $v_0, v_1$ occupy bits $[0,11]$ and $[12,23]$ of word 0, while $v_2, v_3$ occupy the same ranges of word 1. If $n$ is odd (e.g., $n=5$), the last word contains one value at $[0,11]$ and the upper bits $[12,31]$ remain zero (padding).
 
 \paragraph{Correctness and trade-offs.} Non-overlap is guaranteed since successive in-word offsets progress by $k$ and reset after \texttt{perWord} values. Padding remains zero as words are zero-initialized and only used windows are written. Compared to crossing, this variant may waste up to $(32\bmod k)$ bits per word but simplifies reads to a single load+shift and can be friendlier to some CPUs.
+
+% Task 5
+\subsection*{Task 5 -- Factory wiring}
+	extbf{Date:} October 29, 2025\\
+	extbf{What we implemented:}
+\begin{itemize}
+  \item \texttt{BitPackingFactory} with enums \texttt{PackingMode} (\texttt{CROSSING}, \texttt{NON\_CROSSING}) and \texttt{OverflowMode} (\texttt{NONE}, \texttt{WITH\_OVERFLOW}).
+  \item Static \texttt{create(pm, om)} method returning the appropriate concrete implementation.
+  \item Overflow classes (crossing/non-crossing) currently act as placeholders implementing \texttt{BitPacking} with methods throwing \texttt{UnsupportedOperationException} until overflow logic is added.
+\end{itemize}
+
+	extbf{How we implemented it:}
+\begin{verbatim}
+public static BitPacking create(PackingMode pm, OverflowMode om) {
+    if (om == OverflowMode.NONE) {
+        return pm == PackingMode.CROSSING
+                ? new BitPackingCrossing()
+                : new BitPackingNonCrossing();
+    } else {
+        return pm == PackingMode.CROSSING
+                ? new BitPackingCrossingOverflow()
+                : new BitPackingNonCrossingOverflow();
+    }
+}
+\end{verbatim}
+
+	extbf{Tests:}
+\begin{itemize}
+  \item Verified that \texttt{create()} returns instances of \texttt{BitPackingCrossing}, \texttt{BitPackingNonCrossing}, \texttt{BitPackingCrossingOverflow}, and \texttt{BitPackingNonCrossingOverflow} for the four combinations of (mode, overflow).
+\end{itemize}
+
+	extbf{Notes:} The overflow implementations are placeholders to keep the factory stable while we design the main/overflow area scheme. Once overflow is implemented, the factory contract will remain unchanged.
 \subsection*{Task 1 -- Project bootstrap}
 \textbf{Date:} October 29, 2025\\
 	extbf{What we did:}
