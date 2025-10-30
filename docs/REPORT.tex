@@ -275,7 +275,7 @@ where \emph{flag-payload} pairs are shown; overflow holds $[1024, 2048]$.
   \item Heavy-tail (Zipf-like) random arrays round-trip; size sanity: \verb|mainWords.length == ceil(n*k/32)|.
 \end{itemize}
 
-% Task 9
+% Task 8
 \subsection*{Task 8 -- Non-crossing + Overflow implementation}
 	extbf{Date:} October 30, 2025\\
 	extbf{What we implemented:}
@@ -299,7 +299,7 @@ where \emph{flag-payload} pairs are shown; overflow holds $[1024, 2048]$.
   \item Padding check on last word (unused upper bits are zero).
 \end{itemize}
 
-	extbf{Signed support:} The class implements \texttt{SignedAware}; when \texttt{signed=true}, inputs are ZigZag-encoded and values are decoded on \texttt{get}/\texttt{decompress}.
+  extbf{Signed support:} The class implements \texttt{SignedAware}; when \texttt{signed=true}, inputs are ZigZag-encoded and values are decoded on \texttt{get}/\texttt{decompress}.
 
 % Task 9
 \subsection*{Task 9 -- On-disk format (.bp), Codec and CLI}
@@ -349,7 +349,7 @@ All header fields are 32-bit little-endian integers, written in this order; arra
   \item \texttt{CliIntegrationTest}: smoke test that invokes \texttt{Main.main} and asserts key output lines (mode, round-trip, and example slots for crossing+overflow demo).
 \end{itemize}
 
-	extbf{Notes and compatibility:}
+      extbf{Notes and compatibility:}
 \begin{itemize}
   \item The header is versioned; unknown magic/version yields a clear error. Future changes can bump the version or add reserved fields.
   \item Both crossing and non-crossing modes support the overflow variant; the \texttt{Codec} supports read/write and direct \texttt{get} for all combinations.
@@ -424,23 +424,86 @@ break-even bandwidth B*: 199.03 Mbit/s
 
 
 \section{Design and plan}
-\noindent\textit{Purpose.} This section summarizes stable design decisions and forward-looking plans that guide development beyond the chronological task log. It captures the intended modes, public APIs, and upcoming work (overflow scheme, factory wiring, benchmarks), so readers can understand the architecture at a glance.
+\noindent\textit{Purpose.} This section consolidates stable design decisions and forward-looking ideas so readers can understand the architecture and reason about trade-offs without digging into the task log.
+
+\subsection*{Architecture overview}
+\begin{itemize}
+  \item \textbf{Public API} (\texttt{api/BitPacking}): \texttt{compress}, \texttt{decompress}, \texttt{get}, \texttt{length}, \texttt{bitWidth}. Optional \textbf{signed} behavior via \texttt{api/SignedAware} and ZigZag transforms.
+  \item \textbf{Core implementations}: \texttt{BitPackingCrossing}, \texttt{BitPackingNonCrossing}, and their overflow variants \texttt{BitPackingCrossingOverflow}, \texttt{BitPackingNonCrossingOverflow}.
+  \item \textbf{Factory} (\texttt{factory/BitPackingFactory}): creates the correct packer for \{crossing, non-crossing\} \texttimes\ \{none, with-overflow\}.
+  \item \textbf{Utilities}: \texttt{util/BitOps} (bit math), \texttt{util/OverflowLayout} (flag/payload helpers), \texttt{util/Signed} (ZigZag), \texttt{util/Codec} (.bp on-disk I/O).
+  \item \textbf{CLI \/ UI}: \texttt{cli/Main} (subcommands: compress, get, decompress, bench) and \texttt{cli/MainUI} (interactive demo).
+\end{itemize}
+
 \subsection*{Modes}
 \begin{itemize}
-  \item \textbf{Crossing (tight packing):} values may span two 32-bit words.
-  \item \textbf{Non-crossing (block-aligned):} each value stays within one 32-bit word; $\lfloor 32/k \rfloor$ per word.
-  \item \textbf{Overflow area (future):} flag + main area for small values; large values stored separately with index reference.
-\end{itemize}
-\subsection*{APIs}
-\begin{itemize}
-  \item \texttt{compress(int[] in)}, \texttt{decompress(int[] out)}, \texttt{get(int i)}, \texttt{length()}, \texttt{bitWidth()}.
+  \item \textbf{Crossing (tight)}: values may span two 32-bit words; offsets computed from a flat bitstream (LSB-first).
+  \item \textbf{Non-crossing (block-aligned)}: each value stays within one 32-bit word; $\texttt{perWord}=\lfloor 32/k \rfloor$.
+  \item \textbf{Overflow area}: main slots store a 1-bit \emph{flag} in LSB and a \emph{payload} (small value or overflow index). Large values live in a side array.
 \end{itemize}
 
-\section{Benchmarks}
-To be added after implementations: warm-ups, throughput, and break-even bandwidth.
+\subsection*{Overflow layout}
+\begin{itemize}
+  \item Slot encoding: \(\texttt{slot} = (\texttt{payload} \ll 1) \;|\; \texttt{flag}\). Flag $0$ means payload=value; flag $1$ means payload=overflow-index.
+  \item Width: \(k = 1 + \max(s, o)\) with \(s\) small-value bits (cutoff $T=2^s-1$) and \(o=\lceil \log_2(\max(1,\text{overflowCount}))\rceil\).
+  \item \emph{s-search}: choose $s$ that minimizes \(n\cdot k(s) + 32\cdot \text{overflowCount}(s)\). We bound $s\le \lceil\log_2(\text{maxVal})\rceil$ to avoid a degenerate power-of-two corner case.
+\end{itemize}
+
+\subsection*{Signed integers (ZigZag)}
+When \texttt{signed=true}, each input is ZigZag-encoded before packing; \texttt{get} / \texttt{decompress} apply the inverse. Unsigned comparisons (\texttt{Integer.compareUnsigned}) are used for both $k$ selection and cutoff checks since ZigZag maps $-1\to\,0x\mathrm{FFFFFFFF}$.
+
+\subsection*{On-disk format (.bp)}
+Little-endian header describing the layout (mode, overflow, signed, $n$, $k$, $s$, $o$, $\texttt{perWord}$, counts), followed by main words and optional overflow array. Random \texttt{get} reconstructs slots directly from the on-disk main words without full decompression.
+
+\subsection*{Factory and CLI}
+The factory produces the exact implementation for the chosen mode/overflow. The CLI exposes both a file workflow (compress/get/decompress) and an interactive demo (\texttt{MainUI}). The \texttt{bench} subcommand runs synthetic benchmarks (Section~\ref{sec:bench}).
+
+\subsection*{Complexity and memory}
+Compress and decompress are $O(n)$; \texttt{get} is $O(1)$. Main area uses $\lceil n\cdot k/32\rceil$ words; overflow stores \texttt{overflowCount} raw ints. Non-crossing may waste up to $(32\bmod k)$ padding bits per word but guarantees single-load reads.
+
+\subsection*{Edge cases and safety}
+Zero-length arrays yield $k=0$ and empty buffers. All-zeros collapse to $k=0$. Writers clear target windows before OR-ing new bits, so recompressing over existing buffers is safe. We validate array lengths on \texttt{decompress} and indices on \texttt{get}.
+
+\subsection*{Error handling (contracts)}
+Illegal arguments (e.g., null arrays, mismatched output length) throw \texttt{IllegalArgumentException}. Index errors throw \texttt{IndexOutOfBoundsException}. Unsupported combinations would surface as \texttt{UnsupportedOperationException}, but all four combinations are currently implemented.
+
+\section{Benchmarks}\label{sec:bench}
+\noindent\textit{Goal.} Quantify compression ratio, throughput, random-access latency, and the break-even bandwidth $B^*$ where compression pays off for one-shot transfers.
+
+\subsection*{Methodology}
+\begin{itemize}
+  \item Generators: \texttt{uniform8}, \texttt{zipf}, \texttt{full32}, \texttt{blocks} (see Task~10).
+  \item Metrics: compression time $C$, decompression time $D$, random \texttt{get} latency (avg ns/op over $10^5$ ops), raw size $S_{raw}=32\,n$, compressed size $S_{cmp}$ from serializer.
+  \item Break-even: \(B^* = \dfrac{S_{raw} - S_{cmp}}{C + D}\) in bits/s; undefined if $C{+}D=0$.
+  \item Procedure: warm-ups, then timed iterations using \texttt{System.nanoTime}; allocation overhead avoided between iterations.
+\end{itemize}
+
+\subsection*{How to run}
+\begin{verbatim}
+java -jar target/bitpacking-*.jar bench \
+  --n 1000000 \
+  --dist uniform8|zipf|full32|blocks \
+  --mode crossing|noncrossing \
+  --overflow none|with \
+  --iters 5 --warmups 3 --seed 42 [--csv results.csv]
+\end{verbatim}
+
+\subsection*{Reporting template}
+We recommend a table per configuration (mode/overflow, distribution, $n$). Use the CSV option to collect results consistently.
+
+\begin{table}[h]
+\centering
+\caption{Benchmark summary (example columns; fill with your runs)}
+\begin{tabular}{@{}llllrrrrrrr@{}}
+	oprule
+Dist & Mode & Ovf & $n$ & $k$ & mainLen & ovfCnt & $S_{cmp}$/bits & $C$/ms & $D$/ms & get/ns \\ \midrule
+% uniform8 & crossing & with & 1e6 & 4 & 125000 & 12345 & 900352 & 6.8 & 4.7 & 103 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Validation and CLI usage}
-This section shows how to run tests with detailed outputs and how to exercise the implementation from the command line with custom inputs, including viewing internal slot layout for the Crossing+Overflow variant.
+This section shows how to run tests with detailed outputs and how to exercise the implementation from the command line, including viewing internal slot layout for Crossing+Overflow.
 
 \subsection*{Running tests with Maven}
 \begin{itemize}
@@ -502,6 +565,30 @@ java -jar target/bitpacking-*.jar \
   --expected 1,2,3,1024,4,5,2048
 \end{verbatim}
 
+\paragraph{Interactive UI (optional).} Build and run \verb|MainUI| to avoid memorizing flags:
+\begin{verbatim}
+mvn -q -DskipTests package
+java -cp target/bitpacking-*.jar com.daniel.bitpacking.cli.MainUI
+# or use the launcher script from repo root (builds if needed):
+./run_mainui.sh
+\end{verbatim}
+Choose mode, overflow, signedness, enter CSV input, and optionally dump internals (for Crossing+Overflow). You can also compress/get/decompress .bp files from the menu.
+
+\paragraph{Signed inputs.} When passing negative numbers in demo/\verb|compress|, set \verb|--signed true|. The \verb|signed| bit is persisted in the .bp header so \verb|get|/\verb|decompress| decode automatically.
+
+\paragraph{.bp random access.} Use \verb|get --in file.bp --index i| to retrieve a value without full decompression; \texttt{Codec.get} reconstructs the slot directly from on-disk words (crossing/non-crossing; with/without overflow).
+
+\paragraph{Examples (non-crossing + overflow).}
+\begin{verbatim}
+java -jar target/bitpacking-*.jar \
+  --mode non-crossing --overflow with-overflow \
+  --input 1,2,3,1024,4,5,2048
+
+java -jar target/bitpacking-*.jar \
+  --mode non-crossing --overflow with-overflow --signed true \
+  --input -5,-1,0,1,2,1000000000,-2000000000
+\end{verbatim}
+
 \paragraph{Sample CLI output (Crossing+Overflow).} For input $[1,2,3,1024,4,5,2048]$:
 \begin{verbatim}
 Mode: CROSSING, Overflow: WITH_OVERFLOW
@@ -526,6 +613,25 @@ slots (flag-payload):
 
 
 \section{Notes}
-This report will be appended after each task with changes and findings.
+\subsection*{Trade-offs and limitations}
+\begin{itemize}
+  \item Non-crossing wastes up to $(32\bmod k)$ padding bits per word but enables single-load reads and often simpler hardware behavior.
+  \item Crossing maximizes density but requires two-word paths when \verb|in + k > 32|.
+  \item Overflow costs one flag bit per slot; it pays off when a subset of values is large while most are small.
+\end{itemize}
+
+\subsection*{Compatibility and versioning}
+\begin{itemize}
+  \item The .bp header is versioned; unknown magic/version yields a clear error. Future revisions can add reserved fields or bump the version.
+  \item Endianness is fixed to little-endian for both header and arrays.
+\end{itemize}
+
+\subsection*{Performance tips}
+\begin{itemize}
+  \item Pre-size arrays and reuse packers across runs to avoid allocations during timing.
+  \item Use \verb|--warmups| in the benchmark to reduce JIT warm-up effects.
+\end{itemize}
+
+
 
 \end{document}
