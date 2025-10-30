@@ -98,6 +98,7 @@ All fields are 32-bit little-endian integers, in order:
 - magic = `BP01` (0x31305042), version = 1
 - mode (0=crossing, 1=non-crossing)
 - overflow (0/1)
+- signed (0/1)
 - n (number of values)
 - k (main slot width)
 - s, o (only meaningful when overflow=1; else 0)
@@ -130,6 +131,31 @@ java -jar target/bitpacking-*.jar decompress --in data.bp --out output.bin
 ```
 
 Implementation lives in `util/Codec.java` (read/write `.bp`, read/write raw `.bin`, `get`, and full decompress). The CLI subcommands are in `cli/Main.java`.
+
+### Signed integers (ZigZag)
+
+You can treat inputs as signed ints and encode them via ZigZag for better packing of small negatives.
+
+- Enable with `--signed true` in demo and `compress`. The `signed` bit is stored in the `.bp` header; `get` and `decompress` will decode automatically.
+- ZigZag mapping: `toZigZag(x) = (x << 1) ^ (x >> 31)`, `fromZigZag(u) = (u >>> 1) ^ -(u & 1)`.
+
+Examples:
+
+```
+# Demo with signed data (Crossing + Overflow)
+java -jar target/bitpacking-*.jar \
+	--mode crossing --overflow with-overflow --signed true \
+	--input -5,-1,0,1,2,1000000000,-2000000000
+
+# File I/O with signed data
+java -jar target/bitpacking-*.jar compress \
+	--mode crossing --overflow with-overflow --signed true \
+	--in signed.bin --out signed.bp
+java -jar target/bitpacking-*.jar get --in signed.bp --index 0
+java -jar target/bitpacking-*.jar decompress --in signed.bp --out roundtrip.bin
+```
+
+Note: When specifying options, choose a single value per option; don’t paste documentation placeholders like `uniform8|zipf` or bracketed `[--csv ...]` directly into bash.
 
 ## Benchmarks (Task 10)
 

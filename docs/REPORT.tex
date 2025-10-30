@@ -516,6 +516,30 @@ break-even bandwidth B*: 199.03 Mbit/s
 
 	extbf{Notes:} The break-even metric estimates the minimum network bandwidth where the time saved by sending fewer bits equals the time spent compressing and decompressing a single message; it ignores pipelining effects and assumes one-shot transfer.
 
+\subsection*{Task 11 -- Signed integers via ZigZag (bonus)}
+	extbf{Date:} October 30, 2025\\
+	extbf{What we implemented:}
+\begin{itemize}
+  \item ZigZag transforms in \texttt{util.Signed}: \verb|toZigZag(x) = (x<<1) ^ (x>>31)| and \verb|fromZigZag(u) = (u>>>1) ^ -(u&1)|.
+  \item Signed-aware packers: \texttt{BitPackingCrossing}, \texttt{BitPackingNonCrossing}, \texttt{BitPackingCrossingOverflow} implement \texttt{SignedAware} with a boolean \texttt{signed}.
+  \item When \texttt{signed=true}, inputs are ZigZag-encoded before packing; \texttt{get}/\texttt{decompress} apply the inverse.
+  \item On-disk format: added a \textbf{signed} flag to the \texttt{.bp} header, persisted and honored by \texttt{Codec.get}/\texttt{decompressToFile}.
+  \item CLI: new \verb|--signed <true|false>| flag for demo and \verb|compress| subcommand; \verb|get|/\verb|decompress| auto-respect the header.
+  \item Tests: \texttt{SignedZigZagTest} validates ZigZag mapping and round-trips random mixes of negatives/positives across modes.
+\end{itemize}
+
+	extbf{Details and fixes:}
+\begin{itemize}
+  \item \emph{Unsigned comparisons matter:} ZigZag maps $-1\to 0x\mathrm{FFFFFFFF}$; naive signed compares break $k$ selection and overflow cutoff. We fixed this by using \verb|Integer.compareUnsigned| for max-value detection and for comparing encoded values with cutoff $T$.
+  \item \emph{Overflow path decode:} Initially, \texttt{get()} in the overflow variant returned encoded payloads; we added a final \verb|fromZigZag| step.
+  \item \emph{$s_{\max}$ bound:} When the maximum encoded value is \verb|0xFFFFFFFF|, we bound the search conservatively (up to 32) but the cost model naturally picks practical $s\le 31$.
+\end{itemize}
+
+	extbf{CLI/user tips:}
+\begin{itemize}
+  \item Pass exactly one value per option (e.g., \verb|--dist uniform8|). Shell characters like \verb!|! (pipe) and brackets \verb|[ ]| are not literals for option choices and will be interpreted by \texttt{bash}.
+\end{itemize}
+
 \section{Notes}
 This report will be appended after each task with changes and findings.
 
