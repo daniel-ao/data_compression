@@ -257,13 +257,16 @@ This prints sizes, throughput, latencies, and writes a CSV row if `--csv` is pro
 ## Bit math (short)
 
 - Crossing offsets: for value index i and bit-width k,
-	- off = i*k, w = off >>> 5, in = off & 31
-	- if in + k <= 32, the value fits; else split across words w and w+1
+
+	``` off = i*k, w = off >>> 5, in = off & 31```
+
+	``` if in + k <= 32, the value fits; else split across words w and w+1```
 - Non-crossing:
-	- perWord = floor(32 / k), w = i / perWord, in = (i % perWord) * k
+	 ```perWord = floor(32 / k), w = i / perWord, in = (i % perWord) * k```
 - Overflow slot width: k = 1 + max(s, o), with
-	- s = small-value bits, cutoff T = 2^s - 1 (flag=0 → payload=value; flag=1 → payload=overflow index)
-	- o = ceil_log2(max(1, overflowCount))
+
+	``` s = small-value bits, cutoff T = 2^s - 1 (flag=0 → payload=value; flag=1 → payload=overflow index)```
+	``` o = ceil_log2(max(1, overflowCount))```
 
 
 ## Author & license
