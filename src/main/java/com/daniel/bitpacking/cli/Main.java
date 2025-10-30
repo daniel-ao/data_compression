@@ -26,7 +26,13 @@ public final class Main {
             printHelp();
             return;
         }
+        // Subcommands: compress|get|decompress
+        String cmd = args[0];
+        if ("compress".equalsIgnoreCase(cmd)) { cmdCompress(args); return; }
+        if ("get".equalsIgnoreCase(cmd)) { cmdGet(args); return; }
+        if ("decompress".equalsIgnoreCase(cmd)) { cmdDecompress(args); return; }
 
+        // Legacy array demo mode (no subcommand)
         PackingMode pm = parseMode(getArgValue(args, "--mode", "crossing"));
         OverflowMode om = parseOverflow(getArgValue(args, "--overflow", "with-overflow"));
         String inputStr = getArgValue(args, "--input", null);
@@ -86,6 +92,53 @@ public final class Main {
         // Dump internals for crossing-overflow (flag/payload, mainWords, overflow)
         if (dump && packer instanceof BitPackingCrossingOverflow) {
             dumpCrossingOverflowInternals((BitPackingCrossingOverflow) packer);
+        }
+    }
+
+    // ---------------- Subcommands ----------------
+    private static void cmdCompress(String[] args) {
+        PackingMode pm = parseMode(getArgValue(args, "--mode", "crossing"));
+        OverflowMode om = parseOverflow(getArgValue(args, "--overflow", "with-overflow"));
+        String inPath = getArgValue(args, "--in", null);
+        String outPath = getArgValue(args, "--out", null);
+        if (inPath == null || outPath == null) throw new IllegalArgumentException("compress requires --in and --out");
+        try {
+            int[] input = com.daniel.bitpacking.util.Codec.readRawIntsLE(java.nio.file.Path.of(inPath));
+            BitPacking packer = BitPackingFactory.create(pm, om);
+            packer.compress(input);
+            com.daniel.bitpacking.util.Codec.writeBp(java.nio.file.Path.of(outPath), pm, om, packer);
+            System.out.println("Wrote .bp: " + outPath + " (n=" + packer.length() + ", k=" + packer.bitWidth() + ")");
+        } catch (UnsupportedOperationException uoe) {
+            System.err.println("Selected implementation is not available yet: " + uoe.getMessage());
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private static void cmdGet(String[] args) {
+        String inPath = getArgValue(args, "--in", null);
+        String idxStr = getArgValue(args, "--index", null);
+        if (inPath == null || idxStr == null) throw new IllegalArgumentException("get requires --in and --index");
+        int index = Integer.parseInt(idxStr);
+        try {
+            com.daniel.bitpacking.util.Codec.Bp bp = com.daniel.bitpacking.util.Codec.readBp(java.nio.file.Path.of(inPath));
+            int v = com.daniel.bitpacking.util.Codec.get(bp, index);
+            System.out.println(v);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private static void cmdDecompress(String[] args) {
+        String inPath = getArgValue(args, "--in", null);
+        String outPath = getArgValue(args, "--out", null);
+        if (inPath == null || outPath == null) throw new IllegalArgumentException("decompress requires --in and --out");
+        try {
+            com.daniel.bitpacking.util.Codec.Bp bp = com.daniel.bitpacking.util.Codec.readBp(java.nio.file.Path.of(inPath));
+            com.daniel.bitpacking.util.Codec.decompressToFile(bp, java.nio.file.Path.of(outPath));
+            System.out.println("Wrote raw ints: " + outPath + " (n=" + bp.n + ")");
+        } catch (Exception e) {
+            throw new RuntimeException(e);
         }
     }
 
@@ -185,7 +238,11 @@ public final class Main {
 
     private static void printHelp() {
         System.out.println("bitpacking - bit-packing compression of int arrays with O(1) random access");
-        System.out.println("Usage: java -jar bitpacking.jar [options]");
+        System.out.println("Usage: java -jar bitpacking.jar <command> [options]");
+        System.out.println("Commands:");
+        System.out.println("  compress   --mode <crossing|non-crossing> --overflow <none|with-overflow> --in INPUT.bin --out OUT.bp");
+        System.out.println("  get        --in OUT.bp --index I");
+        System.out.println("  decompress --in OUT.bp --out OUTPUT.bin");
         System.out.println("Options:");
         System.out.println("  --help                         Show this help and exit");
         System.out.println("  --mode <crossing|non-crossing> Packing mode (default: crossing)");
@@ -195,6 +252,9 @@ public final class Main {
         System.out.println("  --dump                         Dump internal layout (for crossing+overflow)");
         System.out.println();
         System.out.println("Examples:");
+        System.out.println("  java -jar bitpacking.jar compress --mode crossing --overflow with-overflow --in in.bin --out out.bp");
+        System.out.println("  java -jar bitpacking.jar get --in out.bp --index 3");
+        System.out.println("  java -jar bitpacking.jar decompress --in out.bp --out out.bin");
         System.out.println("  java -jar bitpacking.jar --mode crossing --overflow with-overflow --input 1,2,3,1024,4,5,2048 --dump");
         System.out.println("  java -jar bitpacking.jar --mode non-crossing --overflow none --input 10,20,30,40");
     }

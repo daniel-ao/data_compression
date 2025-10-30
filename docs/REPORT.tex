@@ -31,6 +31,59 @@ Bit-packing compression of integer arrays with $O(1)$ random access.
   \item Added utility \texttt{com.daniel.bitpacking.util.BitOps} (to be implemented in Task~2).
   \item Added stubs: \texttt{BitPackingCrossing}, \texttt{BitPackingNonCrossing}, \texttt{BitPackingCrossingOverflow}, \texttt{BitPackingNonCrossingOverflow}.
   \item Added factory \texttt{BitPackingFactory} with enums \texttt{PackingMode} and \texttt{OverflowMode} and a placeholder \texttt{create} method.
+
+\subsection*{Task 9 -- On-disk format (.bp), Codec and CLI}
+	extbf{Date:} October 29, 2025\\
+	extbf{What we implemented:}
+\begin{itemize}
+  \item A simple, self-describing on-disk format (extension \texttt{.bp}) for serialized bit-packed arrays.
+  \item Utility \texttt{util.Codec}: read/write \texttt{.bp}, read/write raw little-endian \texttt{.bin}, direct \verb|get| from a \texttt{.bp} file without full decompression, and full \verb|decompressToFile|.
+  \item CLI subcommands in \texttt{cli.Main}: \verb|compress|, \verb|get|, and \verb|decompress| that operate on files.
+\end{itemize}
+
+	extbf{.bp file format (little-endian):}
+All header fields are 32-bit little-endian integers, written in this order; arrays follow the header.
+\begin{itemize}
+  \item \textbf{magic} = \texttt{BP01} (hex \texttt{0x31305042}), \textbf{version} = 1.
+  \item \textbf{mode}: 0=crossing, 1=non-crossing.
+  \item \textbf{overflow}: 0 or 1.
+  \item \textbf{n}: number of values.
+  \item \textbf{k}: bit-width of each main slot.
+  \item \textbf{s}, \textbf{o}: small-value width and overflow-index width (meaningful when overflow=1; else 0).
+  \item \textbf{perWord}: only for non-crossing mode (\(\lfloor 32/k \rfloor\)); 0 for crossing.
+  \item \textbf{overflowCount}: number of ints in the overflow area.
+  \item \textbf{mainLen}: number of 32-bit words in the main area.
+  \item \textbf{main words}: \texttt{mainLen} integers.
+  \item \textbf{overflow words}: \texttt{overflowCount} integers (present iff \texttt{overflowCount} \textgreater{} 0).
+\end{itemize}
+
+	extbf{How it works:}
+\begin{itemize}
+  \item \emph{Writing}: given inputs and selected mode/overflow, we construct the corresponding packer, compress to obtain (\texttt{n}, \texttt{k}, optional \texttt{s/o}, optional \texttt{perWord}, \texttt{mainWords}, optional \texttt{overflow}), then write the header and arrays. All integers are little-endian for portability.
+  \item \emph{Reading}: \texttt{Codec} validates the magic/version, parses header, reads the \texttt{mainWords} and optional \texttt{overflow}. It exposes:
+  \begin{itemize}
+    \item \verb|get(path, i)|: O(1) random access by reconstructing slot \(i\) from the on-disk main words and, if needed, fetching \texttt{overflow[payload]}.
+    \item \verb|decompressToFile(bpPath, outBinPath)|: writes all values as raw little-endian ints.
+  \end{itemize}
+  \item \emph{CLI}: wraps the above primitives:
+  \begin{itemize}
+    \item \verb|compress --mode <...> --overflow <...> --in input.bin --out data.bp|
+    \item \verb|get --in data.bp --index i|
+    \item \verb|decompress --in data.bp --out output.bin|
+  \end{itemize}
+\end{itemize}
+
+	extbf{Tests:}
+\begin{itemize}
+  \item \texttt{CodecIoTest}: round-trips via files for crossing, crossing+overflow, and non-crossing; verifies header fields, \verb|get| from \texttt{.bp}, and full decompress to raw \texttt{.bin}.
+  \item \texttt{CliIntegrationTest}: smoke test that invokes \texttt{Main.main} and asserts key output lines (mode, round-trip, and example slots for crossing+overflow demo).
+\end{itemize}
+
+	extbf{Notes and compatibility:}
+\begin{itemize}
+  \item The header is versioned; unknown magic/version yields a clear error. Future changes can bump the version or add reserved fields.
+  \item Non-crossing+overflow is not implemented yet; the CLI refuses that combination. Negative values are not yet supported (ZigZag/bias planned).
+\end{itemize}
   \item Added CLI \texttt{Main} printing help; added repo meta files (\texttt{.editorconfig}, \texttt{.gitignore}, \texttt{LICENSE}, \texttt{README}).
   \item Verified build with: \verb|mvn -q -DskipTests package|.
 \end{itemize}

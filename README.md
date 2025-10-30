@@ -86,3 +86,47 @@ java -jar target/bitpacking-*.jar \
 Notes:
 - If you select `--mode non-crossing --overflow with-overflow`, that variant is not implemented yet; the CLI will inform you.
 - Negative values are not supported yet (ZigZag to be added in a later task).
+
+## .bp on-disk format and CLI commands
+
+We also support a simple binary on-disk format (`.bp`) and subcommands for file I/O.
+
+### File format (.bp)
+
+All fields are 32-bit little-endian integers, in order:
+
+- magic = `BP01` (0x31305042), version = 1
+- mode (0=crossing, 1=non-crossing)
+- overflow (0/1)
+- n (number of values)
+- k (main slot width)
+- s, o (only meaningful when overflow=1; else 0)
+- perWord (only for non-crossing; else 0)
+- overflowCount
+- mainLen (length of main words array)
+- main words…
+- overflow words… (present if overflowCount>0)
+
+### Commands
+
+- Compress raw little-endian ints to `.bp`:
+
+```
+java -jar target/bitpacking-*.jar compress \
+	--mode crossing --overflow with-overflow \
+	--in input.bin --out data.bp
+```
+
+- Get a single value by index from `.bp`:
+
+```
+java -jar target/bitpacking-*.jar get --in data.bp --index 3
+```
+
+- Decompress `.bp` back to raw little-endian ints (`.bin`):
+
+```
+java -jar target/bitpacking-*.jar decompress --in data.bp --out output.bin
+```
+
+Implementation lives in `util/Codec.java` (read/write `.bp`, read/write raw `.bin`, `get`, and full decompress). The CLI subcommands are in `cli/Main.java`.
