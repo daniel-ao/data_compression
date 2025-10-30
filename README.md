@@ -130,3 +130,43 @@ java -jar target/bitpacking-*.jar decompress --in data.bp --out output.bin
 ```
 
 Implementation lives in `util/Codec.java` (read/write `.bp`, read/write raw `.bin`, `get`, and full decompress). The CLI subcommands are in `cli/Main.java`.
+
+## Benchmarks (Task 10)
+
+A built-in benchmark harness measures compression, decompression, and random get performance, and computes a break-even bandwidth.
+
+Run via CLI:
+
+```
+java -jar target/bitpacking-*.jar bench \
+	--n 1000000 \
+	--dist uniform8|zipf|full32|blocks \
+	--mode crossing|noncrossing \
+	--overflow none|with \
+	--iters 5 --warmups 3 --seed 42 \
+	[--csv results.csv]
+```
+
+What it reports:
+
+- C (compression time), D (decompression time), and random `get` latency (avg ns/op over 1e5 ops)
+- Throughput for compression/decompression in MiB/s, using raw size S_raw = 32·n bits
+- Compressed size S_cmp from the actual `.bp` serializer
+- Break-even bandwidth B* in bits/s: `B* = (S_raw - S_cmp) / (C + D)`; if `C + D == 0`, prints N/A
+
+Distributions:
+
+- `uniform8`: values in 0..255
+- `zipf`: small values are prevalent with rare spikes up to about 2^20
+- `full32`: random non-negative 31-bit integers
+- `blocks`: repeated blocks with small local variation
+
+Example:
+
+```
+java -jar target/bitpacking-*.jar bench \
+	--n 100000 --dist uniform8 --mode crossing --overflow with \
+	--iters 1 --warmups 0 --seed 1 --csv bench_sanity.csv
+```
+
+This prints sizes, throughput, latencies, and writes a CSV row if `--csv` is provided (a header is created on first write).

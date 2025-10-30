@@ -482,6 +482,40 @@ slots (flag-payload):
   i=6: 1-1
 \end{verbatim}
 
+\subsection*{Task 10 -- Benchmark harness}
+	extbf{Date:} October 30, 2025\\
+	extbf{What we implemented:}
+\begin{itemize}
+  \item A benchmark runner (\texttt{BenchRunner}) with CLI entry via \texttt{Main} subcommand \verb|bench|.
+  \item Synthetic generators: \texttt{uniform8} (0..255), \texttt{zipf} (small-heavy with spikes up to $\approx 2^{20}$), \texttt{full32} (non-negative 31-bit ints), \texttt{blocks} (repeated blocks with small local variation).
+  \item Measurements using \verb|System.nanoTime|: compression time $C$, decompression time $D$, random \verb|get| latency (average ns/op over $10^5$ indices), and sizes $S_{raw}=32\cdot n$ bits and $S_{cmp}$ from the on-disk serializer.
+  \item Throughput (MiB/s) and break-even bandwidth $B^* = \dfrac{S_{raw} - S_{cmp}}{C+D}$ in bits/s (\emph{N/A} if $C{+}D=0$).
+  \item Optional CSV output via \verb|--csv out.csv| appending one row per run with a header when the file is created.
+\end{itemize}
+
+	extbf{CLI usage:}
+\begin{verbatim}
+java -jar target/bitpacking-*.jar bench \
+  --n N \
+  --dist uniform8|zipf|full32|blocks \
+  --mode crossing|noncrossing \
+  --overflow none|with \
+  --iters 5 --warmups 3 --seed 42 \
+  [--csv out.csv]
+\end{verbatim}
+
+	extbf{Example (uniform8, crossing+overflow):}
+\begin{verbatim}
+raw size: 0.38 MiB (3200000 bits)
+compressed: 0.11 MiB (900352 bits), ratio=0.281
+compress: 6.820 ms, throughput: 55.94 MiB/s
+decompress: 4.735 ms, throughput: 80.57 MiB/s
+random get: avg 103.017 ns/op (100000 ops)
+break-even bandwidth B*: 199.03 Mbit/s
+\end{verbatim}
+
+	extbf{Notes:} The break-even metric estimates the minimum network bandwidth where the time saved by sending fewer bits equals the time spent compressing and decompressing a single message; it ignores pipelining effects and assumes one-shot transfer.
+
 \section{Notes}
 This report will be appended after each task with changes and findings.
 

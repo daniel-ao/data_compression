@@ -26,11 +26,16 @@ public final class Main {
             printHelp();
             return;
         }
-        // Subcommands: compress|get|decompress
+        // Subcommands: compress|get|decompress|bench
         String cmd = args[0];
         if ("compress".equalsIgnoreCase(cmd)) { cmdCompress(args); return; }
         if ("get".equalsIgnoreCase(cmd)) { cmdGet(args); return; }
         if ("decompress".equalsIgnoreCase(cmd)) { cmdDecompress(args); return; }
+        if ("bench".equalsIgnoreCase(cmd)) {
+            String[] tail = java.util.Arrays.copyOfRange(args, 1, args.length);
+            com.daniel.bitpacking.bench.BenchRunner.run(tail);
+            return;
+        }
 
         // Legacy array demo mode (no subcommand)
         PackingMode pm = parseMode(getArgValue(args, "--mode", "crossing"));
@@ -243,6 +248,7 @@ public final class Main {
         System.out.println("  compress   --mode <crossing|non-crossing> --overflow <none|with-overflow> --in INPUT.bin --out OUT.bp");
         System.out.println("  get        --in OUT.bp --index I");
         System.out.println("  decompress --in OUT.bp --out OUTPUT.bin");
+    System.out.println("  bench      --n N --dist <uniform8|zipf|full32|blocks> --mode <crossing|noncrossing> --overflow <none|with> --iters I --warmups W --seed S [--csv out.csv]");
         System.out.println("Options:");
         System.out.println("  --help                         Show this help and exit");
         System.out.println("  --mode <crossing|non-crossing> Packing mode (default: crossing)");
