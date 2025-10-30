@@ -1,8 +1,10 @@
 package com.daniel.bitpacking.core;
 
 import com.daniel.bitpacking.api.BitPacking;
+import com.daniel.bitpacking.api.SignedAware;
 import com.daniel.bitpacking.util.BitOps;
 import com.daniel.bitpacking.util.OverflowLayout;
+import com.daniel.bitpacking.util.Signed;
 
 /**
  * Crossing bit-packer with overflow area. Each main slot stores a flag in LSB
@@ -10,13 +12,14 @@ import com.daniel.bitpacking.util.OverflowLayout;
  * Slot width k = 1 + max(s, o), where s is small-value bits and o is bits for
  * overflow index. Slots are packed LSB-first using the crossing layout.
  */
-public class BitPackingCrossingOverflow implements BitPacking {
+public class BitPackingCrossingOverflow implements BitPacking, SignedAware {
 	private int n;              // number of original integers
 	private int s;              // small value bits
 	private int o;              // overflow index bits
 	private int k;              // slot bit width (1 + max(s, o))
 	private int[] mainWords;    // packed slots
 	private int[] overflow;     // raw overflow values
+    private boolean signed;    // ZigZag enabled
 
 	public BitPackingCrossingOverflow() {
 		this.n = 0;
@@ -25,7 +28,11 @@ public class BitPackingCrossingOverflow implements BitPacking {
 		this.k = 0;
 		this.mainWords = new int[0];
 		this.overflow = new int[0];
+        this.signed = false;
 	}
+
+    @Override
+    public void setSigned(boolean signed) { this.signed = signed; }
 
 	@Override
 	public void compress(int[] input) {
@@ -40,20 +47,24 @@ public class BitPackingCrossingOverflow implements BitPacking {
 
 		int maxVal = 0;
 		for (int v : input) {
-			if (v < 0) throw new IllegalArgumentException("Negative values not supported yet");
-			if (v > maxVal) maxVal = v;
+			int enc = this.signed ? Signed.toZigZag(v) : v;
+			if (Integer.compareUnsigned(enc, maxVal) > 0) maxVal = enc;
 		}
 
 	// Use ceilLog2(maxVal) as upper bound to avoid the degenerate case when maxVal is a power of two
 	// which would otherwise lead to choosing s that eliminates overflow but wastes a flag bit per slot.
-	int sMax = (maxVal == 0) ? 0 : BitOps.ceilLog2(maxVal); // inclusive upper bound for s search
+	int sMax;
+	if (maxVal == 0) sMax = 0; else if (maxVal < 0) sMax = 32; else sMax = BitOps.ceilLog2(maxVal); // inclusive upper bound for s search
 		long bestTotalBits = Long.MAX_VALUE;
 		int bestS = 0;
 
 		for (int candS = 0; candS <= sMax; candS++) {
 			int T = (candS == 32) ? 0xFFFFFFFF : ((candS == 0) ? 0 : ((1 << candS) - 1));
 			int overflowCount = 0;
-			for (int v : input) if (v > T) overflowCount++;
+			for (int v : input) {
+				int enc = this.signed ? Signed.toZigZag(v) : v;
+				if (Integer.compareUnsigned(enc, T) > 0) overflowCount++;
+			}
 			int oBits = BitOps.ceilLog2(Math.max(1, overflowCount));
 			int kBits = 1 + Math.max(candS, oBits);
 			long total = (long) this.n * kBits + (long) overflowCount * 32L;
@@ -66,7 +77,10 @@ public class BitPackingCrossingOverflow implements BitPacking {
 		this.s = bestS;
 		int T = (this.s == 0) ? 0 : ((1 << this.s) - 1);
 		int overflowCount = 0;
-		for (int v : input) if (v > T) overflowCount++;
+		for (int v : input) {
+			int enc = this.signed ? Signed.toZigZag(v) : v;
+			if (Integer.compareUnsigned(enc, T) > 0) overflowCount++;
+		}
 		this.o = BitOps.ceilLog2(Math.max(1, overflowCount));
 		this.k = 1 + Math.max(this.s, this.o);
 
@@ -80,16 +94,16 @@ public class BitPackingCrossingOverflow implements BitPacking {
 		final int slotMask = BitOps.mask(this.k);
 
 		for (int i = 0; i < this.n; i++) {
-			int v = input[i];
+			int vEnc = this.signed ? Signed.toZigZag(input[i]) : input[i];
 			int flag;
 			int payload;
-			if (v <= T) {
+			if (Integer.compareUnsigned(vEnc, T) <= 0) {
 				flag = 0;
-				payload = v;
+				payload = vEnc;
 			} else {
 				flag = 1;
 				payload = nextOverflowIdx;
-				this.overflow[nextOverflowIdx++] = v;
+				this.overflow[nextOverflowIdx++] = vEnc;
 			}
 			int slot = (payload << 1) | flag;
 			// write 'slot' as k-bit value at position i using crossing writer
@@ -141,8 +155,8 @@ public class BitPackingCrossingOverflow implements BitPacking {
 		}
 		int flag = OverflowLayout.flagFromSlot(slot);
 		int payload = OverflowLayout.payloadFromSlot(slot);
-		if (flag == 0) return payload;
-		return this.overflow[payload];
+		int enc = (flag == 0) ? payload : this.overflow[payload];
+		return this.signed ? Signed.fromZigZag(enc) : enc;
 	}
 
 	@Override

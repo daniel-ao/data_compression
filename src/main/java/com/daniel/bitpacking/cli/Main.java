@@ -38,8 +38,8 @@ public final class Main {
         }
 
         // Legacy array demo mode (no subcommand)
-        PackingMode pm = parseMode(getArgValue(args, "--mode", "crossing"));
-        OverflowMode om = parseOverflow(getArgValue(args, "--overflow", "with-overflow"));
+    PackingMode pm = parseMode(getArgValue(args, "--mode", "crossing"));
+    OverflowMode om = parseOverflow(getArgValue(args, "--overflow", "with-overflow"));
         String inputStr = getArgValue(args, "--input", null);
         String expectedStr = getArgValue(args, "--expected", null);
         boolean dump = hasArg(args, "--dump");
@@ -49,6 +49,12 @@ public final class Main {
         int[] expected = expectedStr != null ? parseIntList(expectedStr) : null;
 
         BitPacking packer = BitPackingFactory.create(pm, om);
+        String signedStr = getArgValue(args, "--signed", "false");
+        boolean signed = Boolean.parseBoolean(signedStr);
+        // If packer supports signed, set it
+        if (packer instanceof com.daniel.bitpacking.api.SignedAware) {
+            ((com.daniel.bitpacking.api.SignedAware) packer).setSigned(signed);
+        }
         System.out.println("Mode: " + pm + ", Overflow: " + om);
         System.out.println("Input (n=" + input.length + "): " + Arrays.toString(input));
 
@@ -104,12 +110,16 @@ public final class Main {
     private static void cmdCompress(String[] args) {
         PackingMode pm = parseMode(getArgValue(args, "--mode", "crossing"));
         OverflowMode om = parseOverflow(getArgValue(args, "--overflow", "with-overflow"));
+        boolean signed = Boolean.parseBoolean(getArgValue(args, "--signed", "false"));
         String inPath = getArgValue(args, "--in", null);
         String outPath = getArgValue(args, "--out", null);
         if (inPath == null || outPath == null) throw new IllegalArgumentException("compress requires --in and --out");
         try {
             int[] input = com.daniel.bitpacking.util.Codec.readRawIntsLE(java.nio.file.Path.of(inPath));
             BitPacking packer = BitPackingFactory.create(pm, om);
+            if (packer instanceof com.daniel.bitpacking.api.SignedAware) {
+                ((com.daniel.bitpacking.api.SignedAware) packer).setSigned(signed);
+            }
             packer.compress(input);
             com.daniel.bitpacking.util.Codec.writeBp(java.nio.file.Path.of(outPath), pm, om, packer);
             System.out.println("Wrote .bp: " + outPath + " (n=" + packer.length() + ", k=" + packer.bitWidth() + ")");
@@ -253,6 +263,7 @@ public final class Main {
         System.out.println("  --help                         Show this help and exit");
         System.out.println("  --mode <crossing|non-crossing> Packing mode (default: crossing)");
         System.out.println("  --overflow <none|with-overflow>Overflow (default: with-overflow)");
+    System.out.println("  --signed <true|false>            Treat inputs as signed (ZigZag) (default: false)");
         System.out.println("  --input <a,b,c,...>            Comma-separated unsigned integers");
         System.out.println("  --expected <a,b,c,...>         Optional: compare get(i) to this list");
         System.out.println("  --dump                         Dump internal layout (for crossing+overflow)");

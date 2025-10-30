@@ -1,23 +1,30 @@
 package com.daniel.bitpacking.core;
 
 import com.daniel.bitpacking.api.BitPacking;
+import com.daniel.bitpacking.api.SignedAware;
 import com.daniel.bitpacking.util.BitOps;
+import com.daniel.bitpacking.util.Signed;
 
 /**
  * Crossing (tight) bit-packing: values can span across 32-bit word boundaries.
  * Layout is LSB-first within each 32-bit word. Value i occupies bits [i*k .. i*k+k-1]
  * in the flat bitstream. Word index = (bitOffset >>> 5), in-word offset = (bitOffset & 31).
  */
-public class BitPackingCrossing implements BitPacking {
+public class BitPackingCrossing implements BitPacking, SignedAware {
 	private int n;          // number of original integers
 	private int k;          // bit width used for packing
 	private int[] words;    // packed 32-bit words
+    private boolean signed; // whether to encode/decode via ZigZag
 
 	public BitPackingCrossing() {
 		this.n = 0;
 		this.k = 0;
 		this.words = new int[0];
+        this.signed = false;
 	}
+
+    @Override
+    public void setSigned(boolean signed) { this.signed = signed; }
 
 	@Override
 	public void compress(int[] input) {
@@ -31,11 +38,8 @@ public class BitPackingCrossing implements BitPacking {
 
 		int maxVal = 0;
 		for (int v : input) {
-			if (v < 0) {
-				// For now, only non-negative supported (negative handling will be added later via ZigZag/bias)
-				throw new IllegalArgumentException("Negative values not supported yet");
-			}
-			if (v > maxVal) maxVal = v;
+			int enc = this.signed ? Signed.toZigZag(v) : v;
+			if (Integer.compareUnsigned(enc, maxVal) > 0) maxVal = enc;
 		}
 
 		// Compute bit width k as bit-length of maxVal: 0 if maxVal==0, else floor(log2(maxVal)) + 1
@@ -53,7 +57,8 @@ public class BitPackingCrossing implements BitPacking {
 		final int valueMask = BitOps.mask(this.k);
 
 		for (int i = 0; i < n; i++) {
-			int v = input[i] & valueMask;
+			int vv = this.signed ? Signed.toZigZag(input[i]) : input[i];
+			int v = vv & valueMask;
 			int off = i * this.k;
 			int w = off >>> 5;      // word index
 			int in = off & 31;      // in-word offset
@@ -110,7 +115,8 @@ public class BitPackingCrossing implements BitPacking {
 			int high = this.words[w + 1] & BitOps.mask(this.k - lowBits);
 			v = low | (high << lowBits);
 		}
-		return v & valueMask;
+		int enc = v & valueMask;
+		return this.signed ? Signed.fromZigZag(enc) : enc;
 	}
 
 	@Override

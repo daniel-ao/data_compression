@@ -21,32 +21,22 @@ Bit-packing compression of integer arrays with $O(1)$ random access.
 
 \section{Task log}
 % Task 1
-\subsection*{Task 1 -- Project bootstrap}
-	extbf{Date:} October 29, 2025\\
-	extbf{What we did:}
-\begin{itemize}
-  \item Initialized a Maven project (Java~17) named \texttt{bitpacking} with JUnit~5 for testing.
-  \item Created package structure: \texttt{api}, \texttt{core}, \texttt{factory}, \texttt{util}, \texttt{cli}, and \texttt{src/test}.
-  \item Added interface \texttt{com.daniel.bitpacking.api.BitPacking} specifying the compression contract.
-  \item Added utility \texttt{com.daniel.bitpacking.util.BitOps} (to be implemented in Task~2).
-  \item Added stubs: \texttt{BitPackingCrossing}, \texttt{BitPackingNonCrossing}, \texttt{BitPackingCrossingOverflow}, \texttt{BitPackingNonCrossingOverflow}.
-  \item Added factory \texttt{BitPackingFactory} with enums \texttt{PackingMode} and \texttt{OverflowMode} and a placeholder \texttt{create} method.
-
 \subsection*{Task 9 -- On-disk format (.bp), Codec and CLI}
-	extbf{Date:} October 29, 2025\\
-	extbf{What we implemented:}
+  	extbf{Date:} October 29, 2025\\
+  	extbf{What we implemented:}
 \begin{itemize}
   \item A simple, self-describing on-disk format (extension \texttt{.bp}) for serialized bit-packed arrays.
   \item Utility \texttt{util.Codec}: read/write \texttt{.bp}, read/write raw little-endian \texttt{.bin}, direct \verb|get| from a \texttt{.bp} file without full decompression, and full \verb|decompressToFile|.
   \item CLI subcommands in \texttt{cli.Main}: \verb|compress|, \verb|get|, and \verb|decompress| that operate on files.
 \end{itemize}
 
-	extbf{.bp file format (little-endian):}
+  extbf{.bp file format (little-endian):}
 All header fields are 32-bit little-endian integers, written in this order; arrays follow the header.
 \begin{itemize}
   \item \textbf{magic} = \texttt{BP01} (hex \texttt{0x31305042}), \textbf{version} = 1.
   \item \textbf{mode}: 0=crossing, 1=non-crossing.
   \item \textbf{overflow}: 0 or 1.
+  \item \textbf{signed}: 0 (unsigned) or 1 (ZigZag-encoded signed integers).
   \item \textbf{n}: number of values.
   \item \textbf{k}: bit-width of each main slot.
   \item \textbf{s}, \textbf{o}: small-value width and overflow-index width (meaningful when overflow=1; else 0).
@@ -57,7 +47,7 @@ All header fields are 32-bit little-endian integers, written in this order; arra
   \item \textbf{overflow words}: \texttt{overflowCount} integers (present iff \texttt{overflowCount} \textgreater{} 0).
 \end{itemize}
 
-	extbf{How it works:}
+  	extbf{How it works:}
 \begin{itemize}
   \item \emph{Writing}: given inputs and selected mode/overflow, we construct the corresponding packer, compress to obtain (\texttt{n}, \texttt{k}, optional \texttt{s/o}, optional \texttt{perWord}, \texttt{mainWords}, optional \texttt{overflow}), then write the header and arrays. All integers are little-endian for portability.
   \item \emph{Reading}: \texttt{Codec} validates the magic/version, parses header, reads the \texttt{mainWords} and optional \texttt{overflow}. It exposes:
@@ -73,22 +63,18 @@ All header fields are 32-bit little-endian integers, written in this order; arra
   \end{itemize}
 \end{itemize}
 
-	extbf{Tests:}
+  	extbf{Tests:}
 \begin{itemize}
   \item \texttt{CodecIoTest}: round-trips via files for crossing, crossing+overflow, and non-crossing; verifies header fields, \verb|get| from \texttt{.bp}, and full decompress to raw \texttt{.bin}.
   \item \texttt{CliIntegrationTest}: smoke test that invokes \texttt{Main.main} and asserts key output lines (mode, round-trip, and example slots for crossing+overflow demo).
 \end{itemize}
 
-	extbf{Notes and compatibility:}
+  extbf{Notes and compatibility:}
 \begin{itemize}
   \item The header is versioned; unknown magic/version yields a clear error. Future changes can bump the version or add reserved fields.
-  \item Non-crossing+overflow is not implemented yet; the CLI refuses that combination. Negative values are not yet supported (ZigZag/bias planned).
+  \item Non-crossing+overflow is not implemented yet; the CLI refuses that combination. Negative values are supported via ZigZag (see Task 11).
 \end{itemize}
-  \item Added CLI \texttt{Main} printing help; added repo meta files (\texttt{.editorconfig}, \texttt{.gitignore}, \texttt{LICENSE}, \texttt{README}).
-  \item Verified build with: \verb|mvn -q -DskipTests package|.
-\end{itemize}
-
-	extbf{How we did it (key configuration):}
+  extbf{How we did it (key configuration):}
 \begin{itemize}
   \item \textbf{Maven:} \texttt{maven-compiler-plugin} (\texttt{release=17}); \texttt{maven-surefire-plugin} configured with \texttt{useModulePath=false} for JUnit~5; dependency \texttt{org.junit.jupiter:junit-jupiter}.
   \item \textbf{Interface:} \texttt{BitPacking} declares \texttt{compress}, \texttt{decompress}, \texttt{get}, \texttt{length}, \texttt{bitWidth} to enable O(1) random access without full decompression.
@@ -97,41 +83,41 @@ All header fields are 32-bit little-endian integers, written in this order; arra
 
 % Task 2
 \subsection*{Task 2 -- Bit math utilities and tests}
-	extbf{Date:} October 29, 2025\\
-	extbf{What we implemented:}
+  	extbf{Date:} October 29, 2025\\
+  	extbf{What we implemented:}
 \begin{itemize}
   \item \texttt{ceilLog2(x)}: smallest integer $k$ such that $2^k\ge x$, with domain $x\ge 1$. In particular, $\texttt{ceilLog2}(1)=0$.
   \item \texttt{ceilDiv(a,b)}: $\left\lceil\dfrac{a}{b}\right\rceil$ for $b>0$.
   \item \texttt{mask(k)}: returns a bitmask of the lowest $k$ bits set. For $k=0$ returns $0$; for $1\le k\le 31$, returns $(1\ll k)-1$; for $k=32$, returns \texttt{0xFFFFFFFF}.
 \end{itemize}
 
-	extbf{How we implemented it:}
+  	extbf{How we implemented it:}
 \begin{itemize}
   \item \textbf{\texttt{ceilLog2(x)}:} uses the identity $\lceil\log_2 x\rceil = 32 - \texttt{numberOfLeadingZeros}(x-1)$ for 32-bit ints, with a fast path for $x=1$. Rejects $x<1$ with \texttt{IllegalArgumentException}.
   \item \textbf{\texttt{ceilDiv(a,b)}:} computes $(a+b-1)/b$ for $b>0$ (integer arithmetic). Rejects $b\le 0$.
   \item \textbf{\texttt{mask(k)}:} validates $0\le k\le 32$. Special-cases $k=32$ to avoid undefined \verb|1<<32|; returns \texttt{0xFFFFFFFF} (all bits set). For $k=0$, returns $0$; otherwise returns $(1\ll k)-1$.
 \end{itemize}
 
-	extbf{Tests (\texttt{BitOpsTest}):}
+  	extbf{Tests (\texttt{BitOpsTest}):}
 \begin{itemize}
   \item \emph{\texttt{ceilLog2}}: $1\to 0$, $2\to 1$, $3\to 2$, $1024\to 10$, $1025\to 11$; invalid $x=0$ throws; $\texttt{Integer.MAX\_VALUE}\to 31$.
   \item \emph{\texttt{ceilDiv}}: $0/32=0$, $33/32=2$, $64/32=2$, $63/32=2$, $32/32=1$, $1/32=1$; invalid $b\le 0$ throws.
   \item \emph{\texttt{mask}}: $k=0\to 0$, $k=1\to 1$, $k=31\to \texttt{0x7FFFFFFF}$, $k=32\to \texttt{0xFFFFFFFF}$; invalid $k\in\{-1,33\}$ throws.
 \end{itemize}
 
-	extbf{Verification:} Executed \verb|mvn -q test| (all tests passed).
+  	extbf{Verification:} Executed \verb|mvn -q test| (all tests passed).
 
 % Task 3
 \subsection*{Task 3 -- Crossing packer: storage layout \& write path}
-	extbf{Date:} October 29, 2025\\
-	extbf{What we implemented:}
+  	extbf{Date:} October 29, 2025\\
+  	extbf{What we implemented:}
 \begin{itemize}
   \item Crossing (tight) packer \texttt{BitPackingCrossing} that packs values LSB-first, allowing a value's $k$ bits to cross 32-bit word boundaries.
   \item Layout: value $i$ occupies bit range $[i\cdot k,\ i\cdot k + k - 1]$ in a flat bitstream. Word index $w = \lfloor \text{off}/32 \rfloor$, in-word offset $\text{in} = \text{off} \bmod 32$, where $\text{off} = i\cdot k$.
   \item State: original length $n$, bit width $k$, and packed \texttt{int[]} words with $W = \left\lceil\dfrac{n\cdot k}{32}\right\rceil$ words.
 \end{itemize}
 
-	extbf{How we implemented it:}
+  	extbf{How we implemented it:}
 \begin{itemize}
   \item \textbf{Choosing $k$:} $k=0$ if all inputs are zero; otherwise $k=\lceil\log_2(\text{maxVal}+1)\rceil = 32 - \texttt{nlz}(\text{maxVal})$.
   \item \textbf{Writing (compress):} For each value $v$:
@@ -145,18 +131,18 @@ All header fields are 32-bit little-endian integers, written in this order; arra
   \item \textbf{Safety:} Always clear target bits before writing to support recompression over an existing buffer. Reject negative inputs (overflow/zigzag to be added in later task).
 \end{itemize}
 
-	extbf{Tests:}
+  	extbf{Tests:}
 \begin{itemize}
   \item Round-trips for small samples and random arrays; explicit $k=12$ case to force crossings.
   \item Edge cases: $n=0$, all zeros (yields $k=0$ and no words), single element, and values at bit-width boundaries.
   \item Recompress scenario to confirm previous bits are cleared before writing.
 \end{itemize}
 
-	extbf{Verification:} Executed \verb|mvn -q test| (all tests passed).
+  	extbf{Verification:} Executed \verb|mvn -q test| (all tests passed).
 
 \paragraph{Bitstream layout and formulas.} We use LSB-first placement within each 32-bit word. For value index $i$ with bit-width $k$:
 \[
-	ext{off} = i\cdot k,\quad w = \left\lfloor\frac{\text{off}}{32}\right\rfloor = \text{off}~\texttt{>>>}~5,\quad \text{in} = \text{off}~\bmod~32 = \text{off}~\&~31.
+  	ext{off} = i\cdot k,\quad w = \left\lfloor\frac{\text{off}}{32}\right\rfloor = \text{off}~\texttt{>>>}~5,\quad \text{in} = \text{off}~\bmod~32 = \text{off}~\&~31.
 \]
 Value $v$ occupies bits $[\text{in},\,\text{in}+k-1]$ of word $w$; if $\text{in}+k>32$, the tail occupies bits $[0,\,\text{in}+k-33]$ of word $w+1$.
 
@@ -207,15 +193,15 @@ return v & mask(k)
 
 % Task 4
 \subsection*{Task 4 -- Non-crossing packer (block-aligned)}
-	extbf{Date:} October 29, 2025\\
-	extbf{What we implemented:}
+  	extbf{Date:} October 29, 2025\\
+  	extbf{What we implemented:}
 \begin{itemize}
   \item Non-crossing packer \texttt{BitPackingNonCrossing} that keeps each value's $k$ bits within a single 32-bit word.
   \item Per-word capacity $\texttt{perWord} = \left\lfloor \dfrac{32}{k} \right\rfloor$, words count $W=\left\lceil \dfrac{n}{\texttt{perWord}} \right\rceil$.
   \item LSB-first placement; no splits across word boundaries by construction.
 \end{itemize}
 
-	extbf{How we implemented it:}
+  	extbf{How we implemented it:}
 \begin{itemize}
   \item \textbf{Choosing $k$:} identical to crossing; $k=0$ for all zeros (trivial), otherwise $k=32-\texttt{nlz}(\text{maxVal})$.
   \item \textbf{Writing:} For value index $i$, word $w=\lfloor i/\texttt{perWord}\rfloor$ and in-word offset $\text{in}=(i\bmod \texttt{perWord})\cdot k$. Clear target bits then OR $(v\ll \text{in})$.
@@ -224,14 +210,14 @@ return v & mask(k)
   \item \textbf{Safety:} Clear-before-write to support recompress; reject negative inputs (to be addressed later with ZigZag/bias).
 \end{itemize}
 
-	extbf{Tests:}
+  	extbf{Tests:}
 \begin{itemize}
   \item Round-trips for various $k$ and sizes; explicit $k=12$ case where $\texttt{perWord}=2$ (no crossing expected).
   \item Verified words length $W=\lceil n/\texttt{perWord} \rceil$ and that padding bits in the last word are zero.
   \item Recompress case to ensure clearing semantics.
 \end{itemize}
 
-	extbf{Verification:} Executed \verb|mvn -q test| (all tests passed).
+  	extbf{Verification:} Executed \verb|mvn -q test| (all tests passed).
 
 \paragraph{Layout and mapping.} For non-crossing packing with bit-width $k$, we set $\texttt{perWord}=\left\lfloor\dfrac{32}{k}\right\rfloor$. Each index maps to
 \[ w = \left\lfloor\frac{i}{\texttt{perWord}}\right\rfloor,\quad \text{in} = (i\bmod \texttt{perWord})\cdot k. \]
@@ -245,15 +231,15 @@ By construction, $\text{in}+k\le 32$, so each write fits in a single word.
 
 % Task 5
 \subsection*{Task 5 -- Factory wiring}
-	extbf{Date:} October 29, 2025\\
-	extbf{What we implemented:}
+  	extbf{Date:} October 29, 2025\\
+  	extbf{What we implemented:}
 \begin{itemize}
   \item \texttt{BitPackingFactory} with enums \texttt{PackingMode} (\texttt{CROSSING}, \texttt{NON\_CROSSING}) and \texttt{OverflowMode} (\texttt{NONE}, \texttt{WITH\_OVERFLOW}).
   \item Static \texttt{create(pm, om)} method returning the appropriate concrete implementation.
   \item Overflow classes (crossing/non-crossing) currently act as placeholders implementing \texttt{BitPacking} with methods throwing \texttt{UnsupportedOperationException} until overflow logic is added.
 \end{itemize}
 
-	extbf{How we implemented it:}
+  	extbf{How we implemented it:}
 \begin{verbatim}
 public static BitPacking create(PackingMode pm, OverflowMode om) {
     if (om == OverflowMode.NONE) {
@@ -268,44 +254,44 @@ public static BitPacking create(PackingMode pm, OverflowMode om) {
 }
 \end{verbatim}
 
-	extbf{Tests:}
+  	extbf{Tests:}
 \begin{itemize}
   \item Verified that \texttt{create()} returns instances of \texttt{BitPackingCrossing}, \texttt{BitPackingNonCrossing}, \texttt{BitPackingCrossingOverflow}, and \texttt{BitPackingNonCrossingOverflow} for the four combinations of (mode, overflow).
 \end{itemize}
 
-	extbf{Notes:} The overflow implementations are placeholders to keep the factory stable while we design the main/overflow area scheme. Once overflow is implemented, the factory contract will remain unchanged.
+  extbf{Notes:} The overflow implementations are placeholders to keep the factory stable while we design the main/overflow area scheme. Once overflow is implemented, the factory contract will remain unchanged.
 
 % Task 6
 \subsection*{Task 6 -- Overflow design (flag + payload layout)}
-	extbf{Date:} October 29, 2025\\
-	extbf{What we defined:}
+  	extbf{Date:} October 29, 2025\\
+  	extbf{What we defined:}
 \begin{itemize}
   \item Slot layout with flag in LSB: \texttt{slot = (payload << 1) | flag}. Flag $0$ denotes a small value (payload=value), flag $1$ denotes an overflow index (payload=idx).
   \item Slot width $k = 1 + \max(s, o)$ where $s$ is bits for small values ($T=2^s-1$) and $o=\lceil\log_2(\max(1,\text{overflowCount}))\rceil$ is bits for overflow index.
   \item Helpers in \texttt{OverflowLayout}: \texttt{calcSForCutoff(cutoff)}, \texttt{payloadFromSlot(slot)}, \texttt{flagFromSlot(slot)}.
 \end{itemize}
 
-	extbf{How it works:}
+  	extbf{How it works:}
 \begin{itemize}
   \item \textbf{cutoff}\,$T$ defines the maximum inline (small) value. We compute $s$ via $s=\lceil\log_2(T+1)\rceil$, so $2^s-1\ge T$.
   \item The overflow area holds large values; the main area stores either the small value or an index into the overflow array. The flag disambiguates the payload.
 \end{itemize}
 
-	extbf{Tests:}
+  	extbf{Tests:}
 \begin{itemize}
   \item Verified \texttt{calcSForCutoff} on exact forms ($0,1,3,7,15$) and non-exact inputs ($6,20$).
   \item Verified payload/flag round-trip for both flag values and large payloads (logical right shift).
 \end{itemize}
 \subsection*{Task 7 -- Crossing + Overflow implementation}
-	extbf{Date:} October 29, 2025\\
-	extbf{What we implemented:}
+  extbf{Date:} October 29, 2025\\
+  extbf{What we implemented:}
 \begin{itemize}
   \item \texttt{BitPackingCrossingOverflow}: full compressor with an overflow area. Main slots store a flag in the LSB and a payload (small value or overflow index) in higher bits.
   \item Heuristic search for small-value width $s$: iterate $s\in[0,\,s_{\max}]$ and minimize total bits $\text{total}(s)=n\cdot k(s)+32\cdot\text{overflowCount}(s)$, where $k(s)=1+\max(s, o(s))$ and $o(s)=\lceil\log_2(\max(1,\text{overflowCount}))\rceil$.
   \item Crossing writer/reader for slots of width $k$ using the same split logic as the base crossing packer.
 \end{itemize}
 
-	extbf{How it works:}
+  extbf{How it works:}
 \begin{itemize}
   \item For chosen $s$, define cutoff $T=2^s-1$. When compressing value $v$:
     \begin{itemize}
@@ -317,69 +303,23 @@ public static BitPacking create(PackingMode pm, OverflowMode om) {
   \item To avoid a degenerate choice when $\text{maxVal}$ is a power of two (which would eliminate overflow but still spend one flag bit per slot), we bound the search to $s\le\lceil\log_2(\text{maxVal})\rceil$; this matches the intended layout trade-off.
 \end{itemize}
 
-	extbf{Example (expected slot sequence):}
+  extbf{Example (expected slot sequence):}
 For input $[1,2,3,1024,4,5,2048]$, the search picks $s=3$ ($T=7$), and the main slots are:
 \[ (0\!\text{-}\!1),\ (0\!\text{-}\!2),\ (0\!\text{-}\!3),\ (1\!\text{-}\!0),\ (0\!\text{-}\!4),\ (0\!\text{-}\!5),\ (1\!\text{-}\!1) \]
 where \emph{flag-payload} pairs are shown; overflow holds $[1024, 2048]$.
 
-	extbf{Correctness and complexity:}
+  	extbf{Correctness and complexity:}
 \begin{itemize}
   \item Compress is $O(n)$ and performs constant-time bit ops per value; search over $s$ costs $O(n\cdot s_{\max})$ with a tiny $s_{\max}\le 31$.
   \item Random access is $O(1)$ via one or two word loads. Decompress loops over \verb|get(i)|.
   \item Space equals $\left\lceil\dfrac{n\cdot k}{32}\right\rceil$ words for main plus $\text{overflowCount}$ raw ints for overflow.
 \end{itemize}
 
-	extbf{Tests:}
+  extbf{Tests:}
 \begin{itemize}
   \item Verified the example slot sequence and round-trip correctness.
   \item Heavy-tail (Zipf-like) random arrays round-trip; size sanity: \verb|mainWords.length == ceil(n*k/32)|.
 \end{itemize}
-
-\subsection*{Task 1 -- Project bootstrap}
-\textbf{Date:} October 29, 2025\\
-	extbf{What we did:}
-\begin{itemize}
-  \item Initialized a Maven project (Java~17) named \texttt{bitpacking} with JUnit~5 for testing.
-  \item Created package structure: \texttt{api}, \texttt{core}, \texttt{factory}, \texttt{util}, \texttt{cli}, and \texttt{src/test}.
-  \item Added interface \texttt{com.daniel.bitpacking.api.BitPacking} specifying the compression contract.
-  \item Added utility \texttt{com.daniel.bitpacking.util.BitOps} (to be implemented in Task~2).
-  \item Added stubs: \texttt{BitPackingCrossing}, \texttt{BitPackingNonCrossing}, \texttt{BitPackingCrossingOverflow}, \texttt{BitPackingNonCrossingOverflow}.
-  \item Added factory \texttt{BitPackingFactory} with enums \texttt{PackingMode} and \texttt{OverflowMode} and a placeholder \texttt{create} method.
-  \item Added CLI \texttt{Main} printing help; added repo meta files (\texttt{.editorconfig}, \texttt{.gitignore}, \texttt{LICENSE}, \texttt{README}).
-  \item Verified build with: \verb|mvn -q -DskipTests package|.
-\end{itemize}
-
-	extbf{How we did it (key configuration):}
-\begin{itemize}
-  \item \textbf{Maven:} \texttt{maven-compiler-plugin} (\texttt{release=17}); \texttt{maven-surefire-plugin} configured with \texttt{useModulePath=false} for JUnit~5; dependency \texttt{org.junit.jupiter:junit-jupiter}.
-  \item \textbf{Interface:} \texttt{BitPacking} declares \texttt{compress}, \texttt{decompress}, \texttt{get}, \texttt{length}, \texttt{bitWidth} to enable O(1) random access without full decompression.
-  \item \textbf{Structure:} separate \texttt{core} implementations from \texttt{api}, \texttt{factory}, and \texttt{util} to keep responsibilities clear and testing simpler.
-\end{itemize}
-
-\subsection*{Task 2 -- Bit math utilities and tests}
-	extbf{Date:} October 29, 2025\\
-	extbf{What we implemented:}
-\begin{itemize}
-  \item \texttt{ceilLog2(x)}: smallest integer $k$ such that $2^k\ge x$, with domain $x\ge 1$. In particular, $\texttt{ceilLog2}(1)=0$.
-  \item \texttt{ceilDiv(a,b)}: $\left\lceil\dfrac{a}{b}\right\rceil$ for $b>0$.
-  \item \texttt{mask(k)}: returns a bitmask of the lowest $k$ bits set. For $k=0$ returns $0$; for $1\le k\le 31$, returns $(1\ll k)-1$; for $k=32$, returns \texttt{0xFFFFFFFF}.
-\end{itemize}
-
-	extbf{How we implemented it:}
-\begin{itemize}
-  \item \textbf{\texttt{ceilLog2(x)}:} uses the identity $\lceil\log_2 x\rceil = 32 - \texttt{numberOfLeadingZeros}(x-1)$ for 32-bit ints, with a fast path for $x=1$. Rejects $x<1$ with \texttt{IllegalArgumentException}.
-  \item \textbf{\texttt{ceilDiv(a,b)}:} computes $(a+b-1)/b$ for $b>0$ (integer arithmetic). Rejects $b\le 0$.
-  \item \textbf{\texttt{mask(k)}:} validates $0\le k\le 32$. Special-cases $k=32$ to avoid undefined \verb|1<<32|; returns \texttt{0xFFFFFFFF} (all bits set). For $k=0$, returns $0$; otherwise returns $(1\ll k)-1$.
-\end{itemize}
-
-	extbf{Tests (\texttt{BitOpsTest}):}
-\begin{itemize}
-  \item \emph{\texttt{ceilLog2}}: $1\to 0$, $2\to 1$, $3\to 2$, $1024\to 10$, $1025\to 11$; invalid $x=0$ throws; $\texttt{Integer.MAX\_VALUE}\to 31$.
-  \item \emph{\texttt{ceilDiv}}: $0/32=0$, $33/32=2$, $64/32=2$, $63/32=2$, $32/32=1$, $1/32=1$; invalid $b\le 0$ throws.
-  \item \emph{\texttt{mask}}: $k=0\to 0$, $k=1\to 1$, $k=31\to \texttt{0x7FFFFFFF}$, $k=32\to \texttt{0xFFFFFFFF}$; invalid $k\in\{-1,33\}$ throws.
-\end{itemize}
-
-	extbf{Verification:} Executed \verb|mvn -q test| (all tests passed).
 
 \section{Design and plan}
 \noindent\textit{Purpose.} This section summarizes stable design decisions and forward-looking plans that guide development beyond the chronological task log. It captures the intended modes, public APIs, and upcoming work (overflow scheme, factory wiring, benchmarks), so readers can understand the architecture at a glance.
@@ -395,7 +335,7 @@ where \emph{flag-payload} pairs are shown; overflow holds $[1024, 2048]$.
 \end{itemize}
 
 \section{Benchmarks}
-To be added after implementations: warm-ups, throughput, and break-even bandwidth.
+See Task 10 (Benchmark harness) for methodology and metrics. As an example (uniform8, crossing+overflow, $n=10^6$): compressed ratio $\approx 0.281$, compression $\approx 55.9$ MiB/s, decompression $\approx 80.6$ MiB/s, random get $\approx 103$ ns/op, break-even bandwidth $B^*\approx 199$ Mbit/s.
 
 \section{Validation and CLI usage}
 This section shows how to run tests with detailed outputs and how to exercise the implementation from the command line with custom inputs, including viewing internal slot layout for the Crossing+Overflow variant.
@@ -417,7 +357,7 @@ mvn -Dtest=CrossingOverflowPackerTest#exampleSlotsAndRoundTrip \
     -DtrimStackTrace=false -DredirectTestOutputToFile=false test
 \end{verbatim}
   \item Where to find reports: plain text and XML reports are written under
-        	exttt{target/surefire-reports/} (one file per test).
+    	exttt{target/surefire-reports/} (one file per test).
   \item HTML site reports may require extra local plugins; the TXT/XML artifacts are canonical and sufficient.
 \end{itemize}
 
@@ -483,8 +423,8 @@ slots (flag-payload):
 \end{verbatim}
 
 \subsection*{Task 10 -- Benchmark harness}
-	extbf{Date:} October 30, 2025\\
-	extbf{What we implemented:}
+  extbf{Date:} October 30, 2025\\
+  extbf{What we implemented:}
 \begin{itemize}
   \item A benchmark runner (\texttt{BenchRunner}) with CLI entry via \texttt{Main} subcommand \verb|bench|.
   \item Synthetic generators: \texttt{uniform8} (0..255), \texttt{zipf} (small-heavy with spikes up to $\approx 2^{20}$), \texttt{full32} (non-negative 31-bit ints), \texttt{blocks} (repeated blocks with small local variation).
@@ -493,7 +433,7 @@ slots (flag-payload):
   \item Optional CSV output via \verb|--csv out.csv| appending one row per run with a header when the file is created.
 \end{itemize}
 
-	extbf{CLI usage:}
+  extbf{CLI usage:}
 \begin{verbatim}
 java -jar target/bitpacking-*.jar bench \
   --n N \
@@ -504,7 +444,7 @@ java -jar target/bitpacking-*.jar bench \
   [--csv out.csv]
 \end{verbatim}
 
-	extbf{Example (uniform8, crossing+overflow):}
+  extbf{Example (uniform8, crossing+overflow):}
 \begin{verbatim}
 raw size: 0.38 MiB (3200000 bits)
 compressed: 0.11 MiB (900352 bits), ratio=0.281
@@ -514,11 +454,11 @@ random get: avg 103.017 ns/op (100000 ops)
 break-even bandwidth B*: 199.03 Mbit/s
 \end{verbatim}
 
-	extbf{Notes:} The break-even metric estimates the minimum network bandwidth where the time saved by sending fewer bits equals the time spent compressing and decompressing a single message; it ignores pipelining effects and assumes one-shot transfer.
+  extbf{Notes:} The break-even metric estimates the minimum network bandwidth where the time saved by sending fewer bits equals the time spent compressing and decompressing a single message; it ignores pipelining effects and assumes one-shot transfer.
 
 \subsection*{Task 11 -- Signed integers via ZigZag (bonus)}
-	extbf{Date:} October 30, 2025\\
-	extbf{What we implemented:}
+  extbf{Date:} October 30, 2025\\
+  extbf{What we implemented:}
 \begin{itemize}
   \item ZigZag transforms in \texttt{util.Signed}: \verb|toZigZag(x) = (x<<1) ^ (x>>31)| and \verb|fromZigZag(u) = (u>>>1) ^ -(u&1)|.
   \item Signed-aware packers: \texttt{BitPackingCrossing}, \texttt{BitPackingNonCrossing}, \texttt{BitPackingCrossingOverflow} implement \texttt{SignedAware} with a boolean \texttt{signed}.
@@ -528,14 +468,14 @@ break-even bandwidth B*: 199.03 Mbit/s
   \item Tests: \texttt{SignedZigZagTest} validates ZigZag mapping and round-trips random mixes of negatives/positives across modes.
 \end{itemize}
 
-	extbf{Details and fixes:}
+  extbf{Details and fixes:}
 \begin{itemize}
   \item \emph{Unsigned comparisons matter:} ZigZag maps $-1\to 0x\mathrm{FFFFFFFF}$; naive signed compares break $k$ selection and overflow cutoff. We fixed this by using \verb|Integer.compareUnsigned| for max-value detection and for comparing encoded values with cutoff $T$.
   \item \emph{Overflow path decode:} Initially, \texttt{get()} in the overflow variant returned encoded payloads; we added a final \verb|fromZigZag| step.
   \item \emph{$s_{\max}$ bound:} When the maximum encoded value is \verb|0xFFFFFFFF|, we bound the search conservatively (up to 32) but the cost model naturally picks practical $s\le 31$.
 \end{itemize}
 
-	extbf{CLI/user tips:}
+  extbf{CLI/user tips:}
 \begin{itemize}
   \item Pass exactly one value per option (e.g., \verb|--dist uniform8|). Shell characters like \verb!|! (pipe) and brackets \verb|[ ]| are not literals for option choices and will be interpreted by \texttt{bash}.
 \end{itemize}

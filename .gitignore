@@ -49,3 +49,7 @@ Thumbs.db
 
 # Keep compiled PDFs in docs committed
 !docs/*.pdf
+
+# Bench/benchmark outputs
+bench_sanity.csv
+results.csv

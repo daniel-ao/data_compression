@@ -31,8 +31,9 @@ public final class Codec {
     public enum Mode { CROSSING(0), NON_CROSSING(1); public final int code; Mode(int c){code=c;} public static Mode from(int c){return c==0?CROSSING:NON_CROSSING;}}
 
     public static final class Bp {
-        public Mode mode;
+    public Mode mode;
         public boolean overflow;
+    public boolean signed;
         public int n;
         public int k;
         public int s; // only for overflow variants
@@ -83,6 +84,7 @@ public final class Codec {
             writeIntLE(dos, VERSION);
             writeIntLE(dos, bp.mode.code);
             writeIntLE(dos, bp.overflow ? 1 : 0);
+            writeIntLE(dos, bp.signed ? 1 : 0);
             writeIntLE(dos, bp.n);
             writeIntLE(dos, bp.k);
             writeIntLE(dos, bp.s);
@@ -105,9 +107,11 @@ public final class Codec {
             if (ver != VERSION) throw new IOException("Unsupported .bp version: " + ver);
             Mode mode = Mode.from(readIntLE(dis));
             boolean overflow = readIntLE(dis) != 0;
+            boolean signed = readIntLE(dis) != 0;
             Bp bp = new Bp();
             bp.mode = mode;
             bp.overflow = overflow;
+            bp.signed = signed;
             bp.n = readIntLE(dis);
             bp.k = readIntLE(dis);
             bp.s = readIntLE(dis);
@@ -135,6 +139,17 @@ public final class Codec {
             bp.overflow = (om == BitPackingFactory.OverflowMode.WITH_OVERFLOW);
             bp.n = packer.length();
             bp.k = packer.bitWidth();
+            // Discover signed flag via reflection if available
+            try {
+                Field fSigned = packer.getClass().getDeclaredField("signed");
+                fSigned.setAccessible(true);
+                Object sv = fSigned.get(packer);
+                bp.signed = (sv instanceof Boolean) ? (Boolean) sv : false;
+            } catch (NoSuchFieldException ignore) {
+                bp.signed = false;
+            } catch (IllegalAccessException e) {
+                throw new RuntimeException(e);
+            }
             if (bp.overflow) {
                 // Only crossing+overflow implemented
                 BitPackingCrossingOverflow p = (BitPackingCrossingOverflow) packer;
@@ -193,26 +208,30 @@ public final class Codec {
                 }
                 int flag = OverflowLayout.flagFromSlot(slot);
                 int payload = OverflowLayout.payloadFromSlot(slot);
-                return flag == 0 ? payload : bp.overflowArr[payload];
+                int enc = (flag == 0 ? payload : bp.overflowArr[payload]);
+                return bp.signed ? Signed.fromZigZag(enc) : enc;
             } else {
                 // crossing without overflow
                 int off = index * bp.k;
                 int w = off >>> 5;
                 int in = off & 31;
                 if (in + bp.k <= 32) {
-                    return (bp.main[w] >>> in) & BitOps.mask(bp.k);
+                    int enc = (bp.main[w] >>> in) & BitOps.mask(bp.k);
+                    return bp.signed ? Signed.fromZigZag(enc) : enc;
                 } else {
                     int lowBits = 32 - in;
                     int low = (bp.main[w] >>> in) & BitOps.mask(lowBits);
                     int high = bp.main[w + 1] & BitOps.mask(bp.k - lowBits);
-                    return (low | (high << lowBits)) & BitOps.mask(bp.k);
+                    int enc = (low | (high << lowBits)) & BitOps.mask(bp.k);
+                    return bp.signed ? Signed.fromZigZag(enc) : enc;
                 }
             }
         } else {
             // non-crossing
             int w = index / bp.perWord;
             int in = (index % bp.perWord) * bp.k;
-            return (bp.main[w] >>> in) & BitOps.mask(bp.k);
+            int enc = (bp.main[w] >>> in) & BitOps.mask(bp.k);
+            return bp.signed ? Signed.fromZigZag(enc) : enc;
         }
     }
 

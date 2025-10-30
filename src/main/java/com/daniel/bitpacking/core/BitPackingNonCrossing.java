@@ -1,24 +1,31 @@
 package com.daniel.bitpacking.core;
 
 import com.daniel.bitpacking.api.BitPacking;
+import com.daniel.bitpacking.api.SignedAware;
 import com.daniel.bitpacking.util.BitOps;
+import com.daniel.bitpacking.util.Signed;
 
 /**
  * Non-crossing (block-aligned) bit-packing: each value's k bits stay within a single 32-bit word.
  * perWord = floor(32 / k). Values are placed LSB-first within each word.
  */
-public class BitPackingNonCrossing implements BitPacking {
+public class BitPackingNonCrossing implements BitPacking, SignedAware {
 	private int n;          // number of original integers
 	private int k;          // bit width used for packing
 	private int perWord;    // number of values per 32-bit word
 	private int[] words;    // packed words
+    private boolean signed;
 
 	public BitPackingNonCrossing() {
 		this.n = 0;
 		this.k = 0;
 		this.perWord = 32;
 		this.words = new int[0];
+        this.signed = false;
 	}
+
+    @Override
+    public void setSigned(boolean signed) { this.signed = signed; }
 
 	@Override
 	public void compress(int[] input) {
@@ -33,8 +40,8 @@ public class BitPackingNonCrossing implements BitPacking {
 
 		int maxVal = 0;
 		for (int v : input) {
-			if (v < 0) throw new IllegalArgumentException("Negative values not supported yet");
-			if (v > maxVal) maxVal = v;
+			int enc = this.signed ? Signed.toZigZag(v) : v;
+			if (Integer.compareUnsigned(enc, maxVal) > 0) maxVal = enc;
 		}
 
 		this.k = (maxVal == 0) ? 0 : (32 - Integer.numberOfLeadingZeros(maxVal));
@@ -59,7 +66,8 @@ public class BitPackingNonCrossing implements BitPacking {
 
 		final int valueMask = BitOps.mask(this.k);
 		for (int i = 0; i < this.n; i++) {
-			int v = input[i] & valueMask;
+			int vv = this.signed ? Signed.toZigZag(input[i]) : input[i];
+			int v = vv & valueMask;
 			int w = i / this.perWord;
 			int in = (i % this.perWord) * this.k;
 
@@ -81,7 +89,8 @@ public class BitPackingNonCrossing implements BitPacking {
 		if (this.k == 0) return 0;
 		int w = i / this.perWord;
 		int in = (i % this.perWord) * this.k;
-		return (this.words[w] >>> in) & BitOps.mask(this.k);
+		int enc = (this.words[w] >>> in) & BitOps.mask(this.k);
+		return this.signed ? Signed.fromZigZag(enc) : enc;
 	}
 
 	@Override
