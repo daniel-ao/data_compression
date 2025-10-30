@@ -38,19 +38,20 @@ public final class Main {
         }
 
         // Legacy array demo mode (no subcommand)
-    PackingMode pm = parseMode(getArgValue(args, "--mode", "crossing"));
-    OverflowMode om = parseOverflow(getArgValue(args, "--overflow", "with-overflow"));
+        PackingMode pm = parseMode(getArgValue(args, "--mode", "crossing"));
+        OverflowMode om = parseOverflow(getArgValue(args, "--overflow", "with-overflow"));
+        // Determine signedness BEFORE parsing --input/--expected so we accept negatives when --signed=true
+        String signedStr = getArgValue(args, "--signed", "false");
+        boolean signed = Boolean.parseBoolean(signedStr);
         String inputStr = getArgValue(args, "--input", null);
         String expectedStr = getArgValue(args, "--expected", null);
         boolean dump = hasArg(args, "--dump");
 
         if (inputStr == null) throw new IllegalArgumentException("--input is required (comma-separated ints)");
-        int[] input = parseIntList(inputStr);
-        int[] expected = expectedStr != null ? parseIntList(expectedStr) : null;
+        int[] input = parseIntList(inputStr, signed);
+        int[] expected = expectedStr != null ? parseIntList(expectedStr, signed) : null;
 
         BitPacking packer = BitPackingFactory.create(pm, om);
-        String signedStr = getArgValue(args, "--signed", "false");
-        boolean signed = Boolean.parseBoolean(signedStr);
         // If packer supports signed, set it
         if (packer instanceof com.daniel.bitpacking.api.SignedAware) {
             ((com.daniel.bitpacking.api.SignedAware) packer).setSigned(signed);
@@ -240,13 +241,13 @@ public final class Main {
         throw new IllegalArgumentException("Invalid --overflow: " + s);
     }
 
-    private static int[] parseIntList(String s) {
+    private static int[] parseIntList(String s, boolean signed) {
         String[] parts = s.split(",");
         int[] arr = new int[parts.length];
         for (int i = 0; i < parts.length; i++) {
             String t = parts[i].trim();
             if (t.isEmpty()) throw new IllegalArgumentException("Empty value at position " + i);
-            arr[i] = Integer.parseUnsignedInt(t);
+            arr[i] = signed ? Integer.parseInt(t) : Integer.parseUnsignedInt(t);
         }
         return arr;
     }

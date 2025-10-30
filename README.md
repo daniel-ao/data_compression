@@ -2,6 +2,15 @@
 
 Bit-packing compression of integer arrays with O(1) random access.
 
+## Overview
+
+Two packing modes are provided:
+- Crossing: values may span across 32-bit word boundaries for a tight bitstream.
+- Non-crossing: each value stays within a single 32-bit word; perWord = floor(32/k).
+
+An optional overflow variant stores a 1-bit flag in each slot’s LSB, with the payload holding either
+the small value (<= cutoff) or an index into an overflow area; get(i) remains O(1).
+
 ## Requirements
 
 - Java 21 (OpenJDK 21 or newer LTS)
@@ -12,6 +21,16 @@ You can verify your environment with:
 ```
 mvn -v
 ```
+
+## Features
+
+- Crossing and Non-crossing packers (O(1) get)
+- Overflow mode (flag in LSB + payload = small value or overflow index)
+- Optional signed ZigZag (encode/decode) with header bit persisted in .bp
+- Factory: `factory/BitPackingFactory` with `PackingMode {CROSSING, NON_CROSSING}` and `OverflowMode {NONE, WITH_OVERFLOW}`
+- CLI subcommands: `compress`, `get`, `decompress`, and `bench`
+- On-disk `.bp` format with little-endian header and data
+- Benchmark harness (class `com.daniel.bitpacking.bench.BenchRunner`)
 
 ## Build and test
 
@@ -85,7 +104,7 @@ java -jar target/bitpacking-*.jar \
 
 Notes:
 - If you select `--mode non-crossing --overflow with-overflow`, that variant is not implemented yet; the CLI will inform you.
-- Negative values are not supported yet (ZigZag to be added in a later task).
+- In demo mode, `--input` accepts signed integers when `--signed true` is set; otherwise it expects unsigned decimals.
 
 ## .bp on-disk format and CLI commands
 
@@ -115,7 +134,7 @@ All fields are 32-bit little-endian integers, in order:
 ```
 java -jar target/bitpacking-*.jar compress \
 	--mode crossing --overflow with-overflow \
-	--in input.bin --out data.bp
+	--in input.bin --out data.bp [--signed true|false]
 ```
 
 - Get a single value by index from `.bp`:
@@ -196,3 +215,20 @@ java -jar target/bitpacking-*.jar bench \
 ```
 
 This prints sizes, throughput, latencies, and writes a CSV row if `--csv` is provided (a header is created on first write).
+
+## Bit math (short)
+
+- Crossing offsets: for value index i and bit-width k,
+	- off = i*k, w = off >>> 5, in = off & 31
+	- if in + k <= 32, the value fits; else split across words w and w+1
+- Non-crossing:
+	- perWord = floor(32 / k), w = i / perWord, in = (i % perWord) * k
+- Overflow slot width: k = 1 + max(s, o), with
+	- s = small-value bits, cutoff T = 2^s - 1 (flag=0 → payload=value; flag=1 → payload=overflow index)
+	- o = ceil_log2(max(1, overflowCount))
+
+
+## Author & license
+
+- Author: ABOU ORM Daniel
+- License: MIT (see [LICENSE](LICENSE))
