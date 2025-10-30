@@ -36,6 +36,14 @@ mvn -Dtest=CrossingOverflowPackerTest#exampleSlotsAndRoundTrip test
 
 Text and XML test reports are under `target/surefire-reports/`.
 
+### Test strategy: unit vs CLI
+
+- Unit tests cover core logic precisely (bit math, crossing/non-crossing packers, overflow layout). They run on `mvn test`.
+- A small CLI integration test invokes `Main.main(...)` with sample args and asserts key lines (mode, round-trip, slots). This ensures the demo/UX doesn’t regress.
+- We keep the CLI test minimal to avoid duplicating unit test coverage. Deep checks live in unit tests.
+
+Going forward: after each task we update the code, unit tests, CLI (if relevant), and the report. This keeps the user-facing demo and the automated checks in sync.
+
 ## CLI: try your own values
 
 A simple CLI lets you try custom arrays and see round-trip results and internals.
