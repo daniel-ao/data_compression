@@ -62,8 +62,7 @@ public final class Main {
         try {
             packer.compress(input);
         } catch (UnsupportedOperationException uoe) {
-            System.err.println("Selected implementation is not available yet: " + uoe.getMessage());
-            System.err.println("Try --mode crossing --overflow with-overflow or --overflow none");
+            System.err.println("Operation not supported by selected implementation: " + uoe.getMessage());
             return;
         }
 
@@ -125,7 +124,7 @@ public final class Main {
             com.daniel.bitpacking.util.Codec.writeBp(java.nio.file.Path.of(outPath), pm, om, packer);
             System.out.println("Wrote .bp: " + outPath + " (n=" + packer.length() + ", k=" + packer.bitWidth() + ")");
         } catch (UnsupportedOperationException uoe) {
-            System.err.println("Selected implementation is not available yet: " + uoe.getMessage());
+            System.err.println("Operation not supported by selected implementation: " + uoe.getMessage());
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

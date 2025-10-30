@@ -77,4 +77,28 @@ public class CodecIoTest {
         for (int i = 0; i < n; i++) out[i] = Codec.get(bp, i);
         assertArrayEquals(input, out);
     }
+
+    @Test
+    public void nonCrossingOverflow_roundTrip_fileIO() throws Exception {
+        int[] input = {1,2,3,1024,4,5,2048};
+        Path inBin = Files.createTempFile("bp-in", ".bin");
+        Path outBp = Files.createTempFile("bp-out", ".bp");
+        Path outBin = Files.createTempFile("bp-decompressed", ".bin");
+
+        Codec.writeRawIntsLE(inBin, input);
+
+        BitPacking packer = BitPackingFactory.create(BitPackingFactory.PackingMode.NON_CROSSING, BitPackingFactory.OverflowMode.WITH_OVERFLOW);
+        packer.compress(input);
+        Codec.writeBp(outBp, BitPackingFactory.PackingMode.NON_CROSSING, BitPackingFactory.OverflowMode.WITH_OVERFLOW, packer);
+
+        Codec.Bp bp = Codec.readBp(outBp);
+        assertEquals(input.length, bp.n);
+        assertTrue(bp.k >= 1);
+        // check slots map back to values
+        for (int i = 0; i < input.length; i++) assertEquals(input[i], Codec.get(bp, i));
+
+        Codec.decompressToFile(bp, outBin);
+        int[] roundTrip = Codec.readRawIntsLE(outBin);
+        assertArrayEquals(input, roundTrip);
+    }
 }

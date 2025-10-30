@@ -1,6 +1,6 @@
 package com.daniel.bitpacking;
 
-import com.daniel.bitpacking.api.BitPacking;
+//import com.daniel.bitpacking.api.BitPacking;
 import com.daniel.bitpacking.core.BitPackingNonCrossing;
 import com.daniel.bitpacking.util.BitOps;
 import org.junit.jupiter.api.Test;

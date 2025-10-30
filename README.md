@@ -74,6 +74,45 @@ mvn -q -DskipTests package
 java -jar target/bitpacking-*.jar --help
 ```
 
+### Interactive demo
+
+Prefer a quick menu instead of typing flags? Build and run the interactive UI:
+
+```
+mvn -q -DskipTests package
+# Option A (classes):
+java -cp target/classes com.daniel.bitpacking.cli.MainUI
+# Option B (jar on classpath):
+java -cp target/bitpacking-*.jar com.daniel.bitpacking.cli.MainUI
+```
+
+
+Or simply use the launcher script (builds if needed):
+
+From the repo root make executable
+
+```
+chmod +x run_mainui.sh
+```
+Then run:
+```
+./run_mainui.sh
+```
+
+You can choose:
+- Mode: crossing or non-crossing
+- Overflow: with-overflow or none
+- Signed: enable ZigZag for signed inputs
+- Input: enter a comma-separated list of integers
+- Optional: dump internals for crossing+overflow (slots/mainWords/overflow)
+
+It then prints k, round-trip check, and sample get(i) results.
+
+You can also work with on-disk .bp files from the menu:
+- Compress: raw little-endian .bin → .bp (prompts for mode/overflow/signed)
+- Get: read a single value by index from a .bp
+- Decompress: .bp → raw little-endian .bin
+
 Options:
 
 - `--mode <crossing|non-crossing>` (default: `crossing`)
@@ -103,7 +142,6 @@ java -jar target/bitpacking-*.jar \
 ```
 
 Notes:
-- If you select `--mode non-crossing --overflow with-overflow`, that variant is not implemented yet; the CLI will inform you.
 - In demo mode, `--input` accepts signed integers when `--signed true` is set; otherwise it expects unsigned decimals.
 
 ## .bp on-disk format and CLI commands

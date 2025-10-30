@@ -193,9 +193,9 @@ public final class BenchRunner {
     }
 
     // -------------- arg helpers (simple) --------------
-    private static boolean hasArg(String[] args, String name) {
+    /*private static boolean hasArg(String[] args, String name) {
         for (String a : args) if (name.equals(a)) return true; return false;
-    }
+    }*/
     private static String getArgValue(String[] args, String name, String def) {
         for (int i = 0; i < args.length - 1; i++) {
             if (name.equals(args[i])) return args[i + 1];

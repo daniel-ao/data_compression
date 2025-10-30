@@ -4,6 +4,7 @@ import com.daniel.bitpacking.api.BitPacking;
 import com.daniel.bitpacking.core.BitPackingCrossing;
 import com.daniel.bitpacking.core.BitPackingCrossingOverflow;
 import com.daniel.bitpacking.core.BitPackingNonCrossing;
+import com.daniel.bitpacking.core.BitPackingNonCrossingOverflow;
 import com.daniel.bitpacking.factory.BitPackingFactory;
 
 import java.io.*;
@@ -151,17 +152,32 @@ public final class Codec {
                 throw new RuntimeException(e);
             }
             if (bp.overflow) {
-                // Only crossing+overflow implemented
-                BitPackingCrossingOverflow p = (BitPackingCrossingOverflow) packer;
-                Field fs = p.getClass().getDeclaredField("s"); fs.setAccessible(true);
-                Field fo = p.getClass().getDeclaredField("o"); fo.setAccessible(true);
-                Field fMain = p.getClass().getDeclaredField("mainWords"); fMain.setAccessible(true);
-                Field fOv = p.getClass().getDeclaredField("overflow"); fOv.setAccessible(true);
-                bp.s = (int) fs.get(p);
-                bp.o = (int) fo.get(p);
-                bp.perWord = 0;
-                bp.main = (int[]) fMain.get(p);
-                bp.overflowArr = (int[]) fOv.get(p);
+                if (packer instanceof BitPackingCrossingOverflow) {
+                    BitPackingCrossingOverflow p = (BitPackingCrossingOverflow) packer;
+                    Field fs = p.getClass().getDeclaredField("s"); fs.setAccessible(true);
+                    Field fo = p.getClass().getDeclaredField("o"); fo.setAccessible(true);
+                    Field fMain = p.getClass().getDeclaredField("mainWords"); fMain.setAccessible(true);
+                    Field fOv = p.getClass().getDeclaredField("overflow"); fOv.setAccessible(true);
+                    bp.s = (int) fs.get(p);
+                    bp.o = (int) fo.get(p);
+                    bp.perWord = 0;
+                    bp.main = (int[]) fMain.get(p);
+                    bp.overflowArr = (int[]) fOv.get(p);
+                } else if (packer instanceof BitPackingNonCrossingOverflow) {
+                    BitPackingNonCrossingOverflow p = (BitPackingNonCrossingOverflow) packer;
+                    Field fs = p.getClass().getDeclaredField("s"); fs.setAccessible(true);
+                    Field fo = p.getClass().getDeclaredField("o"); fo.setAccessible(true);
+                    Field fPer = p.getClass().getDeclaredField("perWord"); fPer.setAccessible(true);
+                    Field fMain = p.getClass().getDeclaredField("mainWords"); fMain.setAccessible(true);
+                    Field fOv = p.getClass().getDeclaredField("overflow"); fOv.setAccessible(true);
+                    bp.s = (int) fs.get(p);
+                    bp.o = (int) fo.get(p);
+                    bp.perWord = (int) fPer.get(p);
+                    bp.main = (int[]) fMain.get(p);
+                    bp.overflowArr = (int[]) fOv.get(p);
+                } else {
+                    throw new IllegalArgumentException("Unsupported packer type for overflow serialization");
+                }
             } else {
                 if (packer instanceof BitPackingCrossing) {
                     BitPackingCrossing p = (BitPackingCrossing) packer;
@@ -230,8 +246,16 @@ public final class Codec {
             // non-crossing
             int w = index / bp.perWord;
             int in = (index % bp.perWord) * bp.k;
-            int enc = (bp.main[w] >>> in) & BitOps.mask(bp.k);
-            return bp.signed ? Signed.fromZigZag(enc) : enc;
+            if (bp.overflow) {
+                int slot = (bp.main[w] >>> in) & BitOps.mask(bp.k);
+                int flag = OverflowLayout.flagFromSlot(slot);
+                int payload = OverflowLayout.payloadFromSlot(slot);
+                int enc = (flag == 0 ? payload : bp.overflowArr[payload]);
+                return bp.signed ? Signed.fromZigZag(enc) : enc;
+            } else {
+                int enc = (bp.main[w] >>> in) & BitOps.mask(bp.k);
+                return bp.signed ? Signed.fromZigZag(enc) : enc;
+            }
         }
     }
 
